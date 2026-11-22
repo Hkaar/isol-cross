@@ -8,7 +8,8 @@ import com.isolscross.puzzle.Slot;
 
 /** Something that happened during a move, in order; the UI turns these into messages. */
 public sealed interface CombatEvent {
-    record WordCompleted(Slot slot, int amount, int crossings, boolean autoCompleted, boolean critical)
+    /** {@code amount} is the word's output; {@code applied} is what actually changed after caps. */
+    record WordCompleted(Slot slot, int amount, int applied, int crossings, boolean autoCompleted, boolean critical)
             implements CombatEvent {}
 
     record WordWrong(Slot slot) implements CombatEvent {}

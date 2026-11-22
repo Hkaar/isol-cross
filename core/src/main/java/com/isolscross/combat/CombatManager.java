@@ -134,8 +134,9 @@ public final class CombatManager {
                 var s = c.slot();
                 boolean critical = puzzle.crossesCritical(s);
                 int amount = output(s, c.crossings(), c.autoCompleted());
-                fire(s, amount);
-                events.add(new CombatEvent.WordCompleted(s, amount, c.crossings(), c.autoCompleted(), critical));
+                int applied = fire(s, amount);
+                events.add(new CombatEvent.WordCompleted(s, amount, applied, c.crossings(), c.autoCompleted(),
+                        critical));
                 passives.onWordComplete(new CompletedWord(s, amount, critical, c.autoCompleted()), target);
             }
             return finishMove(events, true);
@@ -264,12 +265,25 @@ public final class CombatManager {
         if (released > 0) events.add(new CombatEvent.LocksReleased(released));
     }
 
-    private void fire(Slot s, int amount) {
-        switch (s.type()) {
-            case ATTACK -> enemyHp = Math.max(0, enemyHp - amount);
-            case RECOVER -> playerHp = Math.min(balance.maxHp(), playerHp + amount);
-            case MANA -> mana = Math.min(balance.manaCap(), mana + amount);
-        }
+    /** Applies a word's action and returns how much actually changed (heals and mana stop at their caps). */
+    private int fire(Slot s, int amount) {
+        return switch (s.type()) {
+            case ATTACK -> {
+                int before = enemyHp;
+                enemyHp = Math.max(0, enemyHp - amount);
+                yield before - enemyHp;
+            }
+            case RECOVER -> {
+                int before = playerHp;
+                playerHp = Math.min(balance.maxHp(), playerHp + amount);
+                yield playerHp - before;
+            }
+            case MANA -> {
+                int before = mana;
+                mana = Math.min(balance.manaCap(), mana + amount);
+                yield mana - before;
+            }
+        };
     }
 
     private void rollBrainFreeze(List<CombatEvent> events) {

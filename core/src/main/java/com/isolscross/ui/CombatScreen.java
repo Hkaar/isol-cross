@@ -19,6 +19,7 @@ import com.isolscross.items.Inscription;
 import com.isolscross.items.ItemId;
 import com.isolscross.items.SkillId;
 import com.isolscross.map.NodeType;
+import com.isolscross.puzzle.ActionType;
 import com.isolscross.puzzle.Direction;
 import com.isolscross.puzzle.GridGeometry;
 import com.isolscross.puzzle.PuzzleEngine;
@@ -64,7 +65,7 @@ public final class CombatScreen extends BaseScreen {
     private String resultText = "";
     private BitmapFont clueFont;
 
-    private record ClueRow(Slot slot, String text, Rectangle bounds) {}
+    private record ClueRow(Slot slot, String text, BitmapFont font, Rectangle bounds) {}
 
     /** A potion or skill button; {@code sprite} is its icon. */
     private record Action(String sprite, String label) {}
@@ -150,6 +151,7 @@ public final class CombatScreen extends BaseScreen {
             case DEFEAT -> {
                 clearOptions();
                 endTutorial();
+                if (!practice) game.loseRun();
                 addOption(t("continue"), true, practice ? game::showMenu : game::endRun);
             }
         }
@@ -208,7 +210,8 @@ public final class CombatScreen extends BaseScreen {
             switch (e) {
                 case CombatEvent.WordCompleted w -> {
                     if (!practice) game.run().recordWordSolved(w.slot().length());
-                    var line = t("log." + w.slot().type(), label(w.slot()), w.amount());
+                    int shown = w.slot().type() == ActionType.ATTACK ? w.amount() : w.applied();
+                    var line = t("log." + w.slot().type(), label(w.slot()), shown);
                     if (w.critical()) line += " " + t("log.critical");
                     push(w.autoCompleted() ? line + " " + t("log.auto") : line);
                 }
@@ -358,29 +361,50 @@ public final class CombatScreen extends BaseScreen {
         }
     }
 
-    /** Measures clue rows; drops to the small font when the body font would overflow the panel. */
+    /**
+     * Measures clue rows, trying layouts until one fits: all at 16 px; then solved clues shrunk to one line;
+     * then the list at 8 px with the selected clue kept at 16 px; then everything at 8 px.
+     */
     private void layoutClues() {
-        for (var font : List.of(game.fonts.body, game.fonts.small)) {
-            clueRows.clear();
-            clueFont = font;
-            float gap = font == game.fonts.body ? 10 : 6;
-            float y = CLUES_TOP;
-            for (var dir : Direction.values()) {
-                y -= 8;
-                headerY[dir.ordinal()] = y;
-                y -= font.getLineHeight() + gap;
-                for (var slot : combat.puzzle().slots()) {
-                    if (slot.direction() != dir) continue;
-                    var text = slot.number() + ". " + combat.puzzle().clueOf(slot) + " (" + slot.length() + ")";
-                    if (combat.puzzle().isSolved(slot)) text += " " + t("clues.solved");
-                    glyphs.setText(font, text, Palette.TEXT, RIGHT_W - 44, Align.left, true);
-                    float h = Math.max(glyphs.height, 16) + gap;
-                    clueRows.add(new ClueRow(slot, text, new Rectangle(RIGHT_X, y - h, RIGHT_W, h)));
-                    y -= h + 2;
-                }
-            }
-            if (y >= CLUES_BOTTOM) return;
+        var body = game.fonts.body;
+        var small = game.fonts.small;
+        if (!layoutClues(body, body, false) && !layoutClues(body, body, true) && !layoutClues(small, body, true)) {
+            layoutClues(small, small, true);
         }
+    }
+
+    /** Lays out every clue row (the selected one in {@code activeFont}); false if they overflow the panel. */
+    private boolean layoutClues(BitmapFont font, BitmapFont activeFont, boolean compactSolved) {
+        clueRows.clear();
+        clueFont = font;
+        var p = combat.puzzle();
+        var active = p.activeSlot();
+        float y = CLUES_TOP;
+        for (var dir : Direction.values()) {
+            y -= 8;
+            headerY[dir.ordinal()] = y;
+            y -= font.getLineHeight() + gap(font);
+            for (var slot : p.slots()) {
+                if (slot.direction() != dir) continue;
+                String text;
+                if (p.isSolved(slot) && compactSolved) {
+                    text = slot.number() + ". " + slot.answer() + " " + t("clues.solved");
+                } else {
+                    text = slot.number() + ". " + p.clueOf(slot) + " (" + slot.length() + ")";
+                    if (p.isSolved(slot)) text += " " + t("clues.solved");
+                }
+                var rowFont = slot.equals(active) ? activeFont : font;
+                glyphs.setText(rowFont, text, Palette.TEXT, RIGHT_W - 44, Align.left, true);
+                float h = Math.max(glyphs.height, 16) + gap(rowFont);
+                clueRows.add(new ClueRow(slot, text, rowFont, new Rectangle(RIGHT_X, y - h, RIGHT_W, h)));
+                y -= h + 2;
+            }
+        }
+        return y >= CLUES_BOTTOM;
+    }
+
+    private float gap(BitmapFont font) {
+        return font == game.fonts.body ? 10 : 6;
     }
 
     @Override
@@ -603,8 +627,8 @@ public final class CombatScreen extends BaseScreen {
         for (var row : clueRows) {
             var b = row.bounds();
             var color = combat.puzzle().isSolved(row.slot()) ? Palette.TEXT_DIM : Palette.TEXT;
-            glyphs.setText(clueFont, row.text(), color, RIGHT_W - 44, Align.left, true);
-            clueFont.draw(game.batch, glyphs, RIGHT_X + 38, b.y + b.height - (clueFont == game.fonts.body ? 6 : 8));
+            glyphs.setText(row.font(), row.text(), color, RIGHT_W - 44, Align.left, true);
+            row.font().draw(game.batch, glyphs, RIGHT_X + 38, b.y + b.height - (row.font() == game.fonts.body ? 6 : 8));
         }
     }
 

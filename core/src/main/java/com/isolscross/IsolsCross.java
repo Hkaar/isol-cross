@@ -69,6 +69,7 @@ public class IsolsCross extends Game {
     private EncounterLibrary library;
     private boolean tutorialPending;
     private boolean practice;
+    private boolean runLost;
 
     /** @param firstSeed seed for the first new run; each later new run uses the next seed. */
     public IsolsCross(long firstSeed) {
@@ -109,7 +110,7 @@ public class IsolsCross extends Game {
      * nothing can be rerolled); a practice fight or a run without its starting skill is just dropped.
      */
     public void quitToMenu() {
-        if (run != null && !practice && !run.skills().isEmpty()) autosave();
+        saveIfActive();
         showMenu();
     }
 
@@ -148,6 +149,7 @@ public class IsolsCross extends Game {
     public void newRun() {
         run = new RunState(seed, runRules, balance.maxHp());
         practice = false;
+        runLost = false;
         seed++;
         library = new EncounterLibrary(encounters, run);
         tutorialPending = !settings.tutorialDone();
@@ -163,6 +165,7 @@ public class IsolsCross extends Game {
     public void continueRun() {
         run = RunSave.load(saveStore, runRules);
         practice = false;
+        runLost = false;
         if (run == null) {
             showMenu();
             return;
@@ -177,6 +180,7 @@ public class IsolsCross extends Game {
     public void replayTutorial() {
         run = new RunState(seed, runRules, balance.maxHp());
         practice = true;
+        runLost = false;
         library = new EncounterLibrary(encounters, run);
         library.pinNext(tutorialPuzzle);
         var foe = roster.spawn(tutorialEnemy, run.rng());
@@ -242,11 +246,29 @@ public class IsolsCross extends Game {
         showMap();
     }
 
+    /** Death is final the moment it happens: the save is deleted so quitting can't undo it. */
+    public void loseRun() {
+        runLost = true;
+        saveStore.delete();
+    }
+
     public void endRun() {
+        loseRun();
         var update = records().update(run.floor(), run.score().total());
         update.records().save(recordStore);
-        saveStore.delete();
         switchTo(new RunEndScreen(this, update));
+    }
+
+    /** A live run (not a practice fight, not lost, starting skill chosen) is saved; anything else isn't. */
+    private void saveIfActive() {
+        if (run != null && !practice && !runLost && !run.skills().isEmpty()) autosave();
+    }
+
+    /** Window minimized or about to close. */
+    @Override
+    public void pause() {
+        super.pause();
+        saveIfActive();
     }
 
     private void switchTo(Screen next) {
@@ -279,6 +301,7 @@ public class IsolsCross extends Game {
 
     @Override
     public void dispose() {
+        saveIfActive();
         if (getScreen() != null) getScreen().dispose();
         sprites.dispose();
         fonts.dispose();

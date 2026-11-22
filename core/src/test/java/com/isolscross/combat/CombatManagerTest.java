@@ -147,6 +147,14 @@ class CombatManagerTest {
     }
 
     @Test
+    void healingAtFullHpReportsNothingApplied() {
+        var cm = combat(seedWhereAbIs(ActionType.RECOVER), 50, 5, 3, 60);
+        var word = (CombatEvent.WordCompleted) enter(cm, "AB", "AB").get(0);
+        assertTrue(word.amount() > 0);
+        assertEquals(0, word.applied());
+    }
+
+    @Test
     void reachingZeroHpIsDefeat() {
         var cm = combat(1, 50, 5, 1, 5);
         var events = enter(cm, "AB", "XY");

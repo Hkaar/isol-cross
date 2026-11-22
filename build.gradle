@@ -57,7 +57,8 @@ configure(subprojects) {
 
 subprojects {
   version = "$projectVersion"
-  ext.appName = 'Isols Cross'
+  // No spaces: it names the jar and the start script, which break on spaces.
+  ext.appName = 'IsolsCross'
   repositories {
     mavenCentral()
     // You may want to remove the following line if you have errors downloading dependencies.
