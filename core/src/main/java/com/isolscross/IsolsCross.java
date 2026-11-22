@@ -40,6 +40,7 @@ import com.isolscross.ui.RunEndScreen;
 import com.isolscross.ui.Settings;
 import com.isolscross.ui.ShopScreen;
 import com.isolscross.ui.SkillChoiceScreen;
+import com.isolscross.ui.UiSkin;
 import com.isolscross.ui.art.Sprites;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,6 +57,7 @@ public class IsolsCross extends Game {
     public I18NBundle strings;
     public Settings settings;
     public Audio audio;
+    public UiSkin skin;
     public Balance balance;
     public RunRules runRules;
     public ItemRules itemRules;
@@ -84,6 +86,7 @@ public class IsolsCross extends Game {
         shapes = new ShapeRenderer();
         fonts = new Fonts();
         sprites = new Sprites();
+        skin = new UiSkin(sprites, read("data/ui.json"));
         I18NBundle.setSimpleFormatter(true);
         strings = I18NBundle.createBundle(Gdx.files.internal("i18n/strings"));
         settings = new Settings(Gdx.app.getPreferences("isols-cross-settings"),

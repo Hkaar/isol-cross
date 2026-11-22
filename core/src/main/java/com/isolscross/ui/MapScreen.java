@@ -76,7 +76,7 @@ public final class MapScreen extends BaseScreen {
             s.setColor(visited ? Palette.BAR_BACK : Palette.PANEL);
             s.circle(p.x, p.y, NODE_R, 28);
         }
-        drawRunHudShapes(s, PANEL_X, 560, 340);
+        drawRunHudShapes(s, PANEL_X, 560);
         layoutOptions(PANEL_X, 260, 340);
         drawOptionShapes(s);
     }

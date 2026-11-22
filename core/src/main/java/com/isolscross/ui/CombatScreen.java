@@ -521,6 +521,43 @@ public final class CombatScreen extends BaseScreen {
     }
 
     @Override
+    protected void drawUnder() {
+        var p = combat.puzzle();
+        float cell = cellSize(p);
+        float left = gridLeft(p, cell);
+        float top = gridTop(p, cell);
+        game.skin.draw(game.batch, UiSkin.GRID_FRAME, left - 10, top - p.rows() * cell - 10, p.cols() * cell + 20,
+                p.rows() * cell + 20);
+        for (int r = 0; r < p.rows(); r++) {
+            for (int c = 0; c < p.cols(); c++) {
+                if (p.isBlack(r, c)) {
+                    if (!game.skin.has(UiSkin.GRID_FRAME)) {
+                        game.batch.setColor(Palette.PANEL);
+                        game.batch.draw(game.sprites.pixel(), left + c * cell, top - (r + 1) * cell, cell, cell);
+                        game.batch.setColor(Color.WHITE);
+                    }
+                    continue;
+                }
+                float x = left + c * cell;
+                float y = top - (r + 1) * cell;
+                var across = p.slotAt(r, c, Direction.ACROSS);
+                var down = p.slotAt(r, c, Direction.DOWN);
+                if (across != null && down != null) {
+                    SlotArt.pattern(game.batch, game.sprites, across.type(), x, y + cell / 2, cell, cell / 2);
+                    SlotArt.pattern(game.batch, game.sprites, down.type(), x, y, cell, cell / 2);
+                } else {
+                    SlotArt.pattern(game.batch, game.sprites, (across != null ? across : down).type(), x, y, cell, cell);
+                }
+            }
+        }
+        var active = p.activeSlot();
+        for (var row : clueRows) {
+            var b = row.bounds();
+            if (row.slot().equals(active)) game.skin.draw(game.batch, UiSkin.BUTTON_ACTIVE, b.x, b.y, b.width, b.height);
+        }
+    }
+
+    @Override
     protected void drawShapes(ShapeRenderer s) {
         drawGrid(s);
         drawBars(s);
@@ -533,21 +570,16 @@ public final class CombatScreen extends BaseScreen {
         float cell = cellSize(p);
         float left = gridLeft(p, cell);
         float top = gridTop(p, cell);
-        s.setColor(Palette.PANEL);
-        s.rect(left - 6, top - p.rows() * cell - 6, p.cols() * cell + 12, p.rows() * cell + 12);
+        if (!game.skin.has(UiSkin.GRID_FRAME)) {
+            // Frame drawn as four strips so the cell patterns underneath stay visible.
+            Hud.outline(s, left - 6, top - p.rows() * cell - 6, p.cols() * cell + 12, p.rows() * cell + 12, 6,
+                    Palette.PANEL);
+        }
         for (int r = 0; r < p.rows(); r++) {
             for (int c = 0; c < p.cols(); c++) {
                 if (p.isBlack(r, c)) continue;
                 float x = left + c * cell;
                 float y = top - (r + 1) * cell;
-                var across = p.slotAt(r, c, Direction.ACROSS);
-                var down = p.slotAt(r, c, Direction.DOWN);
-                if (across != null && down != null) {
-                    SlotArt.pattern(s, across.type(), x, y + cell / 2, cell, cell / 2);
-                    SlotArt.pattern(s, down.type(), x, y, cell, cell / 2);
-                } else {
-                    SlotArt.pattern(s, (across != null ? across : down).type(), x, y, cell, cell);
-                }
                 Hud.outline(s, x, y, cell, cell, 1.5f, Palette.CELL_BORDER);
                 if (p.isCritical(r, c)) Hud.outline(s, x + 2, y + 2, cell - 4, cell - 4, 3, Palette.CRITICAL);
                 if (p.hasBurn(r, c)) Hud.outline(s, x + 2, y + 2, cell - 4, cell - 4, 3, Palette.BURN);
@@ -567,12 +599,19 @@ public final class CombatScreen extends BaseScreen {
             Hud.outline(s, cx + 3, cy + 3, cell - 6, cell - 6, 3f, Palette.ACTIVE);
         }
         if (flashSlot != null && flashTime > 0) slotOutline(s, flashSlot, left, top, cell, 5f, Palette.WRONG);
-        float icon = cell * 0.24f;
+    }
+
+    /** Word-type badges on each word's first cell (across top-right, down bottom-right). Text pass. */
+    private void drawGridIcons() {
+        var p = combat.puzzle();
+        float cell = cellSize(p);
+        float left = gridLeft(p, cell);
+        float top = gridTop(p, cell);
         for (var slot : p.slots()) {
             float x = left + slot.col() * cell;
             float y = top - (slot.row() + 1) * cell;
-            float iy = slot.direction() == Direction.ACROSS ? y + cell - icon * 0.8f : y + icon * 0.8f;
-            SlotArt.icon(s, slot.type(), x + cell - icon * 0.8f, iy, icon);
+            float iy = slot.direction() == Direction.ACROSS ? y + cell - 12 : y + 12;
+            SlotArt.icon(game.batch, game.sprites, slot.type(), x + cell - 12, iy, 16);
         }
     }
 
@@ -611,6 +650,7 @@ public final class CombatScreen extends BaseScreen {
     }
 
     private void drawClueShapes(ShapeRenderer s) {
+        if (game.skin.has(UiSkin.BUTTON_ACTIVE)) return;
         var active = combat.puzzle().activeSlot();
         for (var row : clueRows) {
             var b = row.bounds();
@@ -620,13 +660,23 @@ public final class CombatScreen extends BaseScreen {
                 s.setColor(Palette.ACTIVE);
                 s.rect(b.x, b.y, 4, b.height);
             }
-            SlotArt.icon(s, row.slot().type(), b.x + 20, b.y + b.height - 12, 18);
         }
-        if (active != null && combat.outcome() == Outcome.ONGOING) SlotArt.icon(s, active.type(), RIGHT_X + 12, 240, 20);
     }
 
     @Override
     protected void drawText() {
+        drawGridIcons();
+        barDecor(GRID_X, 104, GRID_W, 24, SpriteNames.ICON_HP);
+        barDecor(GRID_X, 70, GRID_W, 24, SpriteNames.ICON_FAITH);
+        barDecor(ENEMY_X, 618, ENEMY_W, 24, null);
+        for (var row : clueRows) {
+            var r = row.bounds();
+            SlotArt.icon(game.batch, game.sprites, row.slot().type(), r.x + 20, r.y + r.height - 12, 16);
+        }
+        var active = combat.puzzle().activeSlot();
+        if (active != null && combat.outcome() == Outcome.ONGOING) {
+            SlotArt.icon(game.batch, game.sprites, active.type(), RIGHT_X + 12, 240, 16);
+        }
         drawGridText();
         drawHudText();
         drawClueText();
@@ -669,9 +719,13 @@ public final class CombatScreen extends BaseScreen {
     private void drawHudText() {
         var b = combat.balance();
         var body = game.fonts.body;
-        text(body, Palette.TEXT, t("hud.hp", combat.playerHp(), b.maxHp()), GRID_X + 8, 124);
-        text(body, Palette.TEXT, t("hud.faith", combat.mana(), b.manaCap()), GRID_X + 8, 90);
-        if (combat.shield() > 0) text(body, Palette.TEXT, t("hud.shield", combat.shield()), GRID_X + 320, 124);
+        text(body, Palette.TEXT, t("hud.hp", combat.playerHp(), b.maxHp()), GRID_X + 26, 124);
+        text(body, Palette.TEXT, t("hud.faith", combat.mana(), b.manaCap()), GRID_X + 26, 90);
+        if (combat.shield() > 0) {
+            game.sprites.draw(game.batch, SpriteNames.ICON_SHIELD, GRID_X + 300, 108, 1);
+            text(body, Palette.TEXT, t("hud.shield", combat.shield()), GRID_X + 320, 124);
+        }
+        game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, GRID_X + 380, 74, 1);
         text(body, Palette.TEXT, t("hud.gold", game.run().gold()), GRID_X + 400, 90);
 
         var portrait = foe.isBoss() ? SpriteNames.enemy(foe.id(), combat.phase()) : SpriteNames.enemy(foe.id());
@@ -714,6 +768,7 @@ public final class CombatScreen extends BaseScreen {
 
     private void drawActionButtons() {
         var opts = options();
+        drawOptionSkins();
         for (int i = 0; i < opts.size(); i++) {
             var bnd = opts.get(i).bounds();
             var a = actions.get(i);

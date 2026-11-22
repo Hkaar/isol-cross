@@ -8,8 +8,10 @@ import com.badlogic.gdx.utils.JsonValue;
 import com.isolscross.combat.PotionType;
 import com.isolscross.items.ItemId;
 import com.isolscross.items.SkillId;
+import com.isolscross.puzzle.ActionType;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashSet;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +29,7 @@ class ShippedSpritesTest {
         if (name.startsWith("enemy_")) return new int[] {32, 32};
         if (name.startsWith("tile_")) return new int[] {12, 12};
         if (name.equals(SpriteNames.LOGO)) return new int[] {64, 36};
+        if (name.startsWith(SpriteNames.PATTERN_PREFIX)) return new int[] {8, 8};
         return new int[] {16, 16};
     }
 
@@ -54,12 +57,48 @@ class ShippedSpritesTest {
     }
 
     @Test
+    void tintMasksAreWhiteOrNearBlackOnly() throws Exception {
+        for (ActionType t : ActionType.values()) {
+            for (String name : new String[] {SpriteNames.type(t), SpriteNames.pattern(t)}) {
+                SpriteData d = load(name);
+                for (int p : d.pixels()) {
+                    if ((p & 0xff) == 0) continue;
+                    int r = p >>> 24, g = (p >>> 16) & 0xff, b = (p >>> 8) & 0xff;
+                    assertTrue(r == g && g == b && (r >= 0xa0 || r <= 0x40), name + String.format(" pixel %08x", p));
+                }
+            }
+        }
+    }
+
+    @Test
+    void patternsLeaveRoomForLetters() throws Exception {
+        for (ActionType t : ActionType.values()) {
+            SpriteData d = load(SpriteNames.pattern(t));
+            long covered = Arrays.stream(d.pixels()).filter(p -> (p & 0xff) != 0).count();
+            double coverage = covered / (double) d.pixels().length;
+            assertTrue(coverage >= 0.2 && coverage <= 0.4, SpriteNames.pattern(t) + " coverage " + coverage);
+        }
+    }
+
+    @Test
+    void typeBadgeIsALightDiscWithTransparentCorners() throws Exception {
+        SpriteData d = load(SpriteNames.TYPE_BADGE);
+        assertEquals(0xf7f2e6ff, d.pixel(8, 8));
+        assertEquals(0x2a2430ff, d.pixel(8, 0));
+        assertEquals(0, d.pixel(0, 0) & 0xff);
+        assertEquals(0, d.pixel(15, 15) & 0xff);
+    }
+
+    @Test
     void gameIdsMapToRequiredNames() {
         assertEquals("enemy_the_last_bishop", SpriteNames.enemy("the_last_bishop"));
         assertEquals("enemy_the_last_bishop_3", SpriteNames.enemy("the_last_bishop", 3));
         assertEquals("potion_mana", SpriteNames.potion(PotionType.MANA));
         assertEquals("item_saints_knucklebone", SpriteNames.item(ItemId.SAINTS_KNUCKLEBONE));
         assertEquals("skill_cross_slash", SpriteNames.skill(SkillId.CROSS_SLASH));
+        assertEquals("type_attack", SpriteNames.type(ActionType.ATTACK));
+        assertEquals("type_recover", SpriteNames.type(ActionType.RECOVER));
+        assertEquals("pattern_mana", SpriteNames.pattern(ActionType.MANA));
         for (int phase = 1; phase <= 3; phase++) {
             assertTrue(SpriteNames.REQUIRED.contains(SpriteNames.enemy("the_last_bishop", phase)));
         }

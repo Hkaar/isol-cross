@@ -15,6 +15,7 @@ import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.isolscross.IsolsCross;
+import com.isolscross.ui.art.SpriteNames;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -27,6 +28,7 @@ import java.util.List;
 abstract class BaseScreen extends ScreenAdapter {
     static final float W = 1280;
     static final float H = 720;
+    static final float RUN_HUD_W = 340;
 
     protected final IsolsCross game;
     protected final FitViewport viewport = new FitViewport(W, H);
@@ -285,6 +287,11 @@ abstract class BaseScreen extends ScreenAdapter {
         game.batch.setProjectionMatrix(camera.combined);
         if (overlay == Overlay.NONE) update(delta);
         Gdx.gl.glEnable(GL20.GL_BLEND);
+        game.batch.begin();
+        game.skin.background(game.batch, backgroundName(), W, H);
+        drawUnder();
+        game.batch.end();
+        Gdx.gl.glEnable(GL20.GL_BLEND);
         game.shapes.begin(ShapeRenderer.ShapeType.Filled);
         drawShapes(game.shapes);
         game.shapes.end();
@@ -300,22 +307,38 @@ abstract class BaseScreen extends ScreenAdapter {
         if (overlay != Overlay.NONE) drawOverlayMenu();
     }
 
+    /** Background slot name: the screen class minus "Screen", lowercased (bg_combat, bg_map, ...). */
+    private String backgroundName() {
+        return getClass().getSimpleName().replace("Screen", "").toLowerCase();
+    }
+
     private void drawOverlayMenu() {
+        float px = W / 2 - 340;
+        boolean skinned = game.skin.has(UiSkin.PANEL);
         Gdx.gl.glEnable(GL20.GL_BLEND);
         game.shapes.begin(ShapeRenderer.ShapeType.Filled);
         game.shapes.setColor(Palette.OVERLAY);
         game.shapes.rect(0, 0, W, H);
-        game.shapes.setColor(Palette.BACKGROUND);
-        game.shapes.rect(W / 2 - 340, 40, 680, 600);
-        Hud.outline(game.shapes, W / 2 - 340, 40, 680, 600, 3, Palette.ACTIVE);
-        for (var o : overlayOptions) {
-            var b = o.bounds();
-            game.shapes.setColor(Palette.PANEL);
-            game.shapes.rect(b.x, b.y, b.width, b.height);
-            Hud.outline(game.shapes, b.x, b.y, b.width, b.height, 2, Palette.ACTIVE);
+        if (!skinned) {
+            game.shapes.setColor(Palette.BACKGROUND);
+            game.shapes.rect(px, 40, 680, 600);
+            Hud.outline(game.shapes, px, 40, 680, 600, 3, Palette.ACTIVE);
+        }
+        if (!game.skin.has(UiSkin.BUTTON)) {
+            for (var o : overlayOptions) {
+                var b = o.bounds();
+                game.shapes.setColor(Palette.PANEL);
+                game.shapes.rect(b.x, b.y, b.width, b.height);
+                Hud.outline(game.shapes, b.x, b.y, b.width, b.height, 2, Palette.ACTIVE);
+            }
         }
         game.shapes.end();
         game.batch.begin();
+        game.skin.draw(game.batch, UiSkin.PANEL, px, 40, 680, 600);
+        for (var o : overlayOptions) {
+            var b = o.bounds();
+            game.skin.draw(game.batch, UiSkin.BUTTON, b.x, b.y, b.width, b.height);
+        }
         textCentered(game.fonts.title, Palette.TEXT, t(overlay == Overlay.PAUSE ? "pause.title" : "settings.title"), 590);
         for (int i = 0; i < overlayOptions.size(); i++) {
             var b = overlayOptions.get(i).bounds();
@@ -334,12 +357,15 @@ abstract class BaseScreen extends ScreenAdapter {
         float h = glyphs.height + 70;
         float y = 40;
         Gdx.gl.glEnable(GL20.GL_BLEND);
-        game.shapes.begin(ShapeRenderer.ShapeType.Filled);
-        game.shapes.setColor(Palette.PANEL);
-        game.shapes.rect(x, y, w, h);
-        Hud.outline(game.shapes, x, y, w, h, 3, Palette.ACTIVE);
-        game.shapes.end();
+        if (!game.skin.has(UiSkin.PANEL)) {
+            game.shapes.begin(ShapeRenderer.ShapeType.Filled);
+            game.shapes.setColor(Palette.PANEL);
+            game.shapes.rect(x, y, w, h);
+            Hud.outline(game.shapes, x, y, w, h, 3, Palette.ACTIVE);
+            game.shapes.end();
+        }
         game.batch.begin();
+        game.skin.draw(game.batch, UiSkin.PANEL, x, y, w, h);
         game.fonts.body.draw(game.batch, glyphs, x + 20, y + h - 20);
         text(game.fonts.small, Palette.TEXT_DIM, t("tip.dismiss"), x + 20, y + 22);
         game.batch.end();
@@ -361,6 +387,9 @@ abstract class BaseScreen extends ScreenAdapter {
     protected abstract void drawText();
     protected void drawOverlay() {}
 
+    /** Batch pass under the shapes: backgrounds, panels, and tiled cell patterns. */
+    protected void drawUnder() {}
+
     /** Lays out the option menu as rows starting at (x, top); call from drawShapes before drawing. */
     protected void layoutOptions(float x, float top, float width) {
         float y = top;
@@ -371,6 +400,7 @@ abstract class BaseScreen extends ScreenAdapter {
     }
 
     protected void drawOptionShapes(ShapeRenderer s) {
+        if (game.skin.has(UiSkin.BUTTON)) return;
         for (var o : options) {
             var b = o.bounds();
             s.setColor(o.enabled() ? Palette.PANEL : Palette.BACKGROUND);
@@ -379,7 +409,16 @@ abstract class BaseScreen extends ScreenAdapter {
         }
     }
 
+    /** Draws the button frames (if skinned) for every option; call at the start of the text pass. */
+    protected void drawOptionSkins() {
+        for (var o : options) {
+            var b = o.bounds();
+            game.skin.draw(game.batch, o.enabled() ? UiSkin.BUTTON : UiSkin.BUTTON_DISABLED, b.x, b.y, b.width, b.height);
+        }
+    }
+
     protected void drawOptionText() {
+        drawOptionSkins();
         for (int i = 0; i < options.size(); i++) {
             var o = options.get(i);
             var b = o.bounds();
@@ -387,6 +426,12 @@ abstract class BaseScreen extends ScreenAdapter {
             font.setColor(o.enabled() ? Palette.TEXT : Palette.TEXT_DIM);
             font.draw(game.batch, (i + 1) + ". " + o.label(), b.x + 12, b.y + b.height - 10);
         }
+    }
+
+    /** A bar's frame slot over its fill, plus a HUD icon at its left end. Text pass. */
+    protected void barDecor(float x, float y, float w, float h, String icon) {
+        game.skin.draw(game.batch, UiSkin.BAR_FRAME, x, y, w, h);
+        if (icon != null) game.sprites.draw(game.batch, icon, x + 4, y + (h - 16) / 2, 1);
     }
 
     protected void text(BitmapFont font, Color color, String s, float x, float y) {
@@ -406,16 +451,18 @@ abstract class BaseScreen extends ScreenAdapter {
         return glyphs.height;
     }
 
-    protected void drawRunHudShapes(ShapeRenderer s, float x, float y, float width) {
+    protected void drawRunHudShapes(ShapeRenderer s, float x, float y) {
         var run = game.run();
-        Hud.bar(s, x, y, width, 24, (float) run.hp() / run.maxHp(), Palette.HP);
+        Hud.bar(s, x, y, RUN_HUD_W, 24, (float) run.hp() / run.maxHp(), Palette.HP);
     }
 
     protected void drawRunHudText(float x, float y) {
         var run = game.run();
         var font = game.fonts.body;
-        text(font, Palette.TEXT, t("hud.hp", run.hp(), run.maxHp()), x + 8, y + 20);
-        text(font, Palette.TEXT, t("hud.gold", run.gold()), x, y - 12);
+        barDecor(x, y, RUN_HUD_W, 24, SpriteNames.ICON_HP);
+        text(font, Palette.TEXT, t("hud.hp", run.hp(), run.maxHp()), x + 26, y + 20);
+        game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, x, y - 30, 1);
+        text(font, Palette.TEXT, t("hud.gold", run.gold()), x + 22, y - 12);
         text(font, Palette.TEXT, t("hud.potions", potionList()), x, y - 40);
     }
 

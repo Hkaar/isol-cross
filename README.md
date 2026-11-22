@@ -36,7 +36,22 @@ For example, `core:clean` removes `build` folder only from the `core` project.
 
 - `assets/fonts/PressStart2P-Regular.ttf`: Press Start 2P by CodeMan38, from Google Fonts. SIL Open Font License 1.1 (`assets/fonts/OFL.txt`), which allows commercial use and bundling.
 
-All other art is original: pixel sprites in `assets/art/*.sprite` (plain-text palette + pixel rows). To replace one, edit it or drop a PNG with the same name next to it (`assets/art/<name>.png` wins).
+All other art is original: pixel sprites in `assets/art/*.sprite` (plain-text palette + pixel rows). To replace one, edit it or drop a PNG with the same name next to it (`assets/art/<name>.png` wins). Pixel art is drawn at whole-number scales with nearest filtering.
+
+## Art slots
+
+Shipped sprites (replace freely):
+
+- Portraits, 32×32: `enemy_<id>` (plus `enemy_the_last_bishop_2`, `_3` for the boss Trials).
+- Icons, 16×16: `node_*` (map), `item_*`, `skill_*`, `potion_*`, `icon_hp`, `icon_faith`, `icon_shield`, `icon_gold` (HUD). Tile marks, 12×12: `tile_burn`, `tile_lock`, `tile_critical`. `logo` (64×36) and `icon` (16×16, window and installer icons).
+- Word types, drawn as **tint masks** (white/light-grey shapes, near-black outline allowed, transparent elsewhere; the game multiplies them by the active color palette so colorblind palettes keep working): `type_attack` / `type_recover` / `type_mana` (16×16 glyphs on `type_badge`, which is drawn untinted) and `pattern_attack` / `pattern_recover` / `pattern_mana` (8×8, must tile seamlessly; keep coverage around 25% so letters stay readable).
+
+Optional slots (empty by default; the built-in flat look is used until a file exists):
+
+- Backgrounds, stretched to 1280×720: `bg_mainmenu`, `bg_map`, `bg_combat`, `bg_shop`, `bg_campfire`, `bg_chest`, `bg_inventory`, `bg_skillchoice`, `bg_runend`.
+- Nine-patch frames (border insets in `assets/data/ui.json`): `ui_panel` (menus, tooltips, prompts), `ui_button`, `ui_button_disabled`, `ui_button_active` (the selected clue), `ui_bar_frame` (drawn over the HP/Faith/enemy bars), `ui_grid_frame` (around the crossword).
+
+Installer icons (`lwjgl3/icons/logo.icns`, `.ico`, `.png`) are rendered from `assets/art/icon.sprite`.
 
 ## Audio slots
 

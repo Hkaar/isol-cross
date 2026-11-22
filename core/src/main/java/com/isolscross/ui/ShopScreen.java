@@ -52,7 +52,7 @@ public final class ShopScreen extends BaseScreen {
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        drawRunHudShapes(s, 80, 620, 400);
+        drawRunHudShapes(s, 80, 620);
         layoutOptions(80, 490, 760);
         drawOptionShapes(s);
     }

@@ -38,7 +38,7 @@ public final class InventoryScreen extends BaseScreen {
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        drawRunHudShapes(s, 60, 640, 360);
+        drawRunHudShapes(s, 60, 640);
         layoutOptions(760, 640, 460);
         drawOptionShapes(s);
     }

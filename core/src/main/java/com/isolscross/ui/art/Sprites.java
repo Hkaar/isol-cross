@@ -13,8 +13,9 @@ import com.badlogic.gdx.utils.ObjectMap;
 
 /**
  * Loads sprites from {@code art/<name>.png} when present (an artist override), otherwise from the
- * hand-authored {@code art/<name>.sprite}. Textures are created lazily on first {@link #get}, so
- * construct and use this on the render thread after {@code create()}.
+ * hand-authored {@code art/<name>.sprite}. {@code pattern_*} textures use Repeat wrap so they can
+ * be tiled with u/v beyond 1. Textures are created lazily on first {@link #get}, so construct and
+ * use this on the render thread after {@code create()}.
  */
 public final class Sprites implements Disposable {
     public static final String DIR = "art/";
@@ -22,6 +23,7 @@ public final class Sprites implements Disposable {
     private final FileHandleResolver resolver;
     private final ObjectMap<String, Texture> textures = new ObjectMap<>();
     private final ObjectMap<String, TextureRegion> regions = new ObjectMap<>();
+    private TextureRegion pixel;
 
     public Sprites() {
         this(new InternalFileHandleResolver());
@@ -57,6 +59,20 @@ public final class Sprites implements Disposable {
         batch.draw(region, Math.round(x), Math.round(y), region.getRegionWidth() * s, region.getRegionHeight() * s);
     }
 
+    /** A 1×1 white region for filled rects drawn through the batch (tint with {@code batch.setColor}). */
+    public TextureRegion pixel() {
+        if (pixel == null) {
+            Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+            try {
+                pixmap.drawPixel(0, 0, 0xffffffff);
+                pixel = new TextureRegion(new Texture(pixmap));
+            } finally {
+                pixmap.dispose();
+            }
+        }
+        return pixel;
+    }
+
     private Texture load(String name) {
         FileHandle png = resolver.resolve(DIR + name + ".png");
         Texture texture;
@@ -77,6 +93,9 @@ public final class Sprites implements Disposable {
             texture = textureOf(data);
         }
         texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        if (name.startsWith(SpriteNames.PATTERN_PREFIX)) {
+            texture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat);
+        }
         return texture;
     }
 
@@ -98,5 +117,9 @@ public final class Sprites implements Disposable {
         for (Texture t : textures.values()) t.dispose();
         textures.clear();
         regions.clear();
+        if (pixel != null) {
+            pixel.getTexture().dispose();
+            pixel = null;
+        }
     }
 }

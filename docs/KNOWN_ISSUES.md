@@ -12,9 +12,6 @@ Tracked after Phase 4 (MVP complete). Remove entries as they are resolved.
 ### Flagged clues still reach slices
 The proper-noun / abbreviation heuristic allows one flagged clue per slice (for example "Kazakhstan, once: Abbr."). Tightening it (`MAX_FLAGGED_PER_SLICE = 0`, or a stricter `is_flagged`) shrinks the library, so it's a content call; review in the slice viewer.
 
-### Packaged-app icons
-The window icon and `lwjgl3/icons/logo.png` now use `assets/art/icon.sprite`, but the construo packaging icons `lwjgl3/icons/logo.icns` (macOS) and `logo.ico` are still the libGDX ones. Regenerating them needs an ICNS/ICO tool.
-
 ## Decisions made without spec guidance (confirm or change)
 
 Values that fill gaps in spec §4.2 are recorded in spec §9 ("Items, skills & grid modifiers"). Others:

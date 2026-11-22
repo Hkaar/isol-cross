@@ -50,7 +50,7 @@ public final class ChestScreen extends BaseScreen {
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        drawRunHudShapes(s, 80, 600, 400);
+        drawRunHudShapes(s, 80, 600);
         layoutOptions(80, 470, 700);
         drawOptionShapes(s);
     }

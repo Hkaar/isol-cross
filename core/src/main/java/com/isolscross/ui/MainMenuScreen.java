@@ -29,16 +29,21 @@ public final class MainMenuScreen extends BaseScreen {
         addOption(t("menu.quit"), true, Gdx.app::exit);
     }
 
+    private static final float PREVIEW_Y = 104;
+
+    private static float previewX(ActionType type) {
+        return W / 2 - 150 + type.ordinal() * 120;
+    }
+
+    @Override
+    protected void drawUnder() {
+        for (var type : ActionType.values()) SlotArt.pattern(game.batch, game.sprites, type, previewX(type), PREVIEW_Y, 60, 30);
+    }
+
     @Override
     protected void drawShapes(ShapeRenderer s) {
         layoutOptions(W / 2 - 220, 450, 440);
         drawOptionShapes(s);
-        float y = 104;
-        for (var type : ActionType.values()) {
-            float x = W / 2 - 150 + type.ordinal() * 120;
-            SlotArt.pattern(s, type, x, y, 60, 30);
-            SlotArt.icon(s, type, x + 30, y + 15, 20);
-        }
     }
 
     @Override
@@ -49,6 +54,9 @@ public final class MainMenuScreen extends BaseScreen {
                 LOGO_SCALE);
         textCentered(game.fonts.large, Palette.TEXT, t("game.title"), 485);
         drawOptionText();
+        for (var type : ActionType.values()) {
+            SlotArt.icon(game.batch, game.sprites, type, previewX(type) + 30, PREVIEW_Y + 15, 16);
+        }
         var records = game.records();
         textCentered(game.fonts.body, Palette.TEXT_DIM, t("menu.records", records.bestDepth(), records.bestScore()), 64);
         textCentered(game.fonts.small, Palette.TEXT_DIM, t("menu.palettePreview"), 160);

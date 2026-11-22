@@ -3,6 +3,7 @@ package com.isolscross.ui.art;
 import com.isolscross.combat.PotionType;
 import com.isolscross.items.ItemId;
 import com.isolscross.items.SkillId;
+import com.isolscross.puzzle.ActionType;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -22,6 +23,13 @@ public final class SpriteNames {
     public static final String TILE_BURN = "tile_burn";
     public static final String TILE_LOCK = "tile_lock";
     public static final String TILE_CRITICAL = "tile_critical";
+    /** Light round badge, 16×16, drawn untinted behind a {@link #type} glyph. */
+    public static final String TYPE_BADGE = "type_badge";
+    public static final String ICON_HP = "icon_hp";
+    public static final String ICON_FAITH = "icon_faith";
+    public static final String ICON_SHIELD = "icon_shield";
+    public static final String ICON_GOLD = "icon_gold";
+    public static final String PATTERN_PREFIX = "pattern_";
 
     public static final List<String> ENEMIES = List.of(
             "enemy_bone_acolyte",
@@ -40,6 +48,8 @@ public final class SpriteNames {
 
     public static final List<String> TILES = List.of(TILE_BURN, TILE_LOCK, TILE_CRITICAL);
 
+    public static final List<String> HUD_ICONS = List.of(ICON_HP, ICON_FAITH, ICON_SHIELD, ICON_GOLD);
+
     public static final List<String> REQUIRED = Stream.of(
                     ENEMIES.stream(),
                     NODES.stream(),
@@ -47,9 +57,29 @@ public final class SpriteNames {
                     Arrays.stream(SkillId.values()).map(SpriteNames::skill),
                     Arrays.stream(PotionType.values()).map(SpriteNames::potion),
                     TILES.stream(),
+                    Stream.of(TYPE_BADGE),
+                    Arrays.stream(ActionType.values()).map(SpriteNames::type),
+                    Arrays.stream(ActionType.values()).map(SpriteNames::pattern),
+                    HUD_ICONS.stream(),
                     Stream.of(LOGO))
             .flatMap(s -> s)
             .toList();
+
+    /**
+     * White tint mask, 16×16, drawn over {@link #TYPE_BADGE} multiplied by the palette color for
+     * the type.
+     */
+    public static String type(ActionType t) {
+        return "type_" + t.name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * White tint mask, 8×8, tiling seamlessly (its texture uses Repeat wrap). The pattern carries
+     * the type's meaning without color: hatching = attack, dots = recover, waves = mana.
+     */
+    public static String pattern(ActionType t) {
+        return PATTERN_PREFIX + t.name().toLowerCase(Locale.ROOT);
+    }
 
     /** {@code enemyId} as in enemies.json, e.g. {@code the_last_bishop}; {@code phase} is 1-based. */
     public static String enemy(String enemyId, int phase) {

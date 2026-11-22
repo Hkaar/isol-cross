@@ -1,0 +1,66 @@
+package com.isolscross.ui;
+
+import com.badlogic.gdx.graphics.g2d.NinePatch;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.utils.JsonReader;
+import com.isolscross.ui.art.Sprites;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Optional UI art slots. Each slot is an image in assets/art (PNG or .sprite); a slot with no file keeps
+ * the built-in flat look, so art can be added one piece at a time.
+ * <ul>
+ *   <li>{@code bg_<screen>}: full-screen background, stretched to 1280×720.</li>
+ *   <li>Nine-patch frames, insets in assets/data/ui.json: {@code ui_panel} (menus, tooltips, prompts),
+ *   {@code ui_button}, {@code ui_button_disabled}, {@code ui_button_active} (the highlighted clue),
+ *   {@code ui_bar_frame} (drawn over HP/Faith bars), {@code ui_grid_frame} (around the crossword).</li>
+ * </ul>
+ */
+public final class UiSkin {
+    public static final String PANEL = "ui_panel";
+    public static final String BUTTON = "ui_button";
+    public static final String BUTTON_DISABLED = "ui_button_disabled";
+    public static final String BUTTON_ACTIVE = "ui_button_active";
+    public static final String BAR_FRAME = "ui_bar_frame";
+    public static final String GRID_FRAME = "ui_grid_frame";
+
+    private final Sprites sprites;
+    private final Map<String, Integer> insets;
+    private final Map<String, Optional<NinePatch>> patches = new HashMap<>();
+
+    public UiSkin(Sprites sprites, String uiJson) {
+        this.sprites = sprites;
+        this.insets = new HashMap<>();
+        var root = new JsonReader().parse(uiJson).get("nine_patch_insets");
+        if (root == null) throw new IllegalArgumentException("Data JSON missing field: nine_patch_insets");
+        for (var e = root.child; e != null; e = e.next) insets.put(e.name, e.asInt());
+    }
+
+    /** The nine-patch for a slot, or empty if no art exists for it. */
+    public Optional<NinePatch> patch(String slot) {
+        return patches.computeIfAbsent(slot, s -> {
+            if (!sprites.exists(s)) return Optional.empty();
+            int inset = insets.getOrDefault(s, 4);
+            return Optional.of(new NinePatch(sprites.get(s), inset, inset, inset, inset));
+        });
+    }
+
+    public boolean has(String slot) {
+        return patch(slot).isPresent();
+    }
+
+    /** Draws the slot's frame if it exists; returns false so the caller can draw its fallback. */
+    public boolean draw(SpriteBatch batch, String slot, float x, float y, float w, float h) {
+        var p = patch(slot);
+        p.ifPresent(n -> n.draw(batch, x, y, w, h));
+        return p.isPresent();
+    }
+
+    /** Draws {@code bg_<screen>} stretched over the screen, if it exists. */
+    public void background(SpriteBatch batch, String screen, float w, float h) {
+        var name = "bg_" + screen;
+        if (sprites.exists(name)) batch.draw(sprites.get(name), 0, 0, w, h);
+    }
+}
