@@ -27,6 +27,7 @@ import com.isolscross.save.BestRecords;
 import com.isolscross.save.RecordStore;
 import com.isolscross.save.RunSave;
 import com.isolscross.save.SaveStore;
+import com.isolscross.ui.Audio;
 import com.isolscross.ui.CampfireScreen;
 import com.isolscross.ui.ChestScreen;
 import com.isolscross.ui.CombatScreen;
@@ -54,6 +55,7 @@ public class IsolsCross extends Game {
     public Sprites sprites;
     public I18NBundle strings;
     public Settings settings;
+    public Audio audio;
     public Balance balance;
     public RunRules runRules;
     public ItemRules itemRules;
@@ -87,6 +89,7 @@ public class IsolsCross extends Game {
         settings = new Settings(Gdx.app.getPreferences("isols-cross-settings"),
                 Palette.parseSets(read("data/palettes.json")));
         settings.applyDisplay(Gdx.graphics);
+        audio = new Audio(settings);
         saves = Gdx.app.getPreferences("isols-cross-saves");
         balance = GameData.parseBalance(read("data/balance.json"));
         runRules = RunRules.parse(read("data/run.json"));
@@ -303,6 +306,7 @@ public class IsolsCross extends Game {
     public void dispose() {
         saveIfActive();
         if (getScreen() != null) getScreen().dispose();
+        audio.dispose();
         sprites.dispose();
         fonts.dispose();
         shapes.dispose();

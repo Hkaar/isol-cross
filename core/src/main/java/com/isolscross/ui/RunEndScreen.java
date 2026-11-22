@@ -8,6 +8,11 @@ import com.isolscross.save.BestRecords;
 public final class RunEndScreen extends BaseScreen {
     private final BestRecords.Update records;
 
+    @Override
+    protected Audio.Track track() {
+        return Audio.Track.MENU;
+    }
+
     public RunEndScreen(IsolsCross game, BestRecords.Update records) {
         super(game);
         this.records = records;

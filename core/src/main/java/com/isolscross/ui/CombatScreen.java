@@ -6,9 +6,11 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.utils.Align;
 import com.isolscross.IsolsCross;
+import com.isolscross.combat.BrainFreezeRule;
 import com.isolscross.combat.CombatEvent;
 import com.isolscross.combat.CombatManager;
 import com.isolscross.combat.CombatManager.Outcome;
@@ -63,6 +65,31 @@ public final class CombatScreen extends BaseScreen {
     private Slot flashSlot;
     private float flashTime;
     private String resultText = "";
+    private final List<Popup> popups = new ArrayList<>();
+    private float shakeTime;
+    private float enemyFlash;
+    private float playerFlash;
+
+    private static final float POPUP_SECONDS = 1.1f;
+    private static final float SHAKE_SECONDS = 0.35f;
+    private static final float HIT_FLASH_SECONDS = 0.25f;
+
+    /** A floating number that rises and fades from where its effect landed. */
+    private static final class Popup {
+        final String text;
+        final Color color;
+        final float x;
+        final float y;
+        float age;
+
+        Popup(String text, Color color, float x, float y) {
+            this.text = text;
+            this.color = color;
+            this.x = x;
+            this.y = y;
+        }
+    }
+
     private BitmapFont clueFont;
 
     private record ClueRow(Slot slot, String text, BitmapFont font, Rectangle bounds) {}
@@ -202,11 +229,13 @@ public final class CombatScreen extends BaseScreen {
             tip("skill." + reward.skill());
         }
         resultText = sb.toString();
+        game.audio.play(Audio.Sfx.GOLD);
         addOption(t("continue"), true, game::finishNode);
     }
 
     private void report(List<CombatEvent> events) {
         for (var e : events) {
+            feedback(e);
             switch (e) {
                 case CombatEvent.WordCompleted w -> {
                     if (!practice) game.run().recordWordSolved(w.slot().length());
@@ -265,6 +294,84 @@ public final class CombatScreen extends BaseScreen {
         return inscription == null ? name : name + " (" + t("inscription." + inscription) + ")";
     }
 
+    /** Sounds, floating numbers, hit flashes, and screen shake for one event. */
+    private void feedback(CombatEvent e) {
+        float enemyX = ENEMY_X + ENEMY_W - 70;
+        float enemyY = 650;
+        float playerX = GRID_X + 470;
+        float playerY = 150;
+        switch (e) {
+            case CombatEvent.WordCompleted w -> {
+                game.audio.play(Audio.Sfx.CORRECT);
+                switch (w.slot().type()) {
+                    case ATTACK -> {
+                        popup("-" + w.applied(), Palette.HP, enemyX, enemyY);
+                        enemyFlash = HIT_FLASH_SECONDS;
+                        game.audio.play(Audio.Sfx.ENEMY_HIT);
+                    }
+                    case RECOVER -> {
+                        if (w.applied() > 0) popup("+" + w.applied() + " " + t("unit.RECOVER"), Palette.of(ActionType.RECOVER), playerX, playerY);
+                        game.audio.play(Audio.Sfx.HEAL);
+                    }
+                    case MANA -> {
+                        if (w.applied() > 0) popup("+" + w.applied() + " " + t("unit.MANA"), Palette.FAITH, playerX, playerY - 34);
+                        game.audio.play(Audio.Sfx.FAITH);
+                    }
+                }
+            }
+            case CombatEvent.WordWrong w -> game.audio.play(Audio.Sfx.WRONG);
+            case CombatEvent.BrainFreeze b -> {
+                if (b.effect() == BrainFreezeRule.Effect.ENEMY_HEAL) popup("+" + b.amount(), Palette.of(ActionType.RECOVER), enemyX, enemyY);
+            }
+            case CombatEvent.BurnTriggered b -> {
+                popup("-" + b.damage(), Palette.BURN, playerX, playerY);
+                playerFlash = HIT_FLASH_SECONDS;
+                shakeTime = SHAKE_SECONDS / 2;
+                game.audio.play(Audio.Sfx.BURN);
+            }
+            case CombatEvent.CellLocked l -> game.audio.play(Audio.Sfx.LOCK);
+            case CombatEvent.PotionDrunk p -> game.audio.play(Audio.Sfx.POTION);
+            case CombatEvent.ShieldGained g -> popup("+" + g.amount() + " " + t("popup.shield"), Palette.SHIELD, playerX, playerY + 30);
+            case CombatEvent.PassiveHealed h -> popup("+" + h.amount() + " " + t("unit.RECOVER"), Palette.of(ActionType.RECOVER), playerX, playerY + 30);
+            case CombatEvent.SkillUsed s -> game.audio.play(Audio.Sfx.SKILL);
+            case CombatEvent.SplashDamage s -> {
+                popup("-" + s.damage(), Palette.HP, enemyX, enemyY);
+                enemyFlash = HIT_FLASH_SECONDS;
+                game.audio.play(Audio.Sfx.ENEMY_HIT);
+            }
+            case CombatEvent.PhaseCleared p -> {
+                shakeTime = SHAKE_SECONDS;
+                game.audio.play(Audio.Sfx.PHASE);
+            }
+            case CombatEvent.EnemyAttack a -> {
+                int taken = a.damage() - a.absorbed();
+                popup("-" + taken, Palette.WRONG, playerX, playerY);
+                playerFlash = HIT_FLASH_SECONDS;
+                shakeTime = SHAKE_SECONDS;
+                game.audio.play(Audio.Sfx.PLAYER_HIT);
+            }
+            case CombatEvent.Victory v -> game.audio.play(Audio.Sfx.VICTORY);
+            case CombatEvent.Defeat d -> game.audio.play(Audio.Sfx.DEFEAT);
+            default -> { }
+        }
+    }
+
+    private void popup(String text, Color color, float x, float y) {
+        popups.add(new Popup(text, color, x, y));
+    }
+
+    @Override
+    protected float shakeOffset() {
+        if (shakeTime <= 0) return 0;
+        return 6 * (shakeTime / SHAKE_SECONDS) * MathUtils.sin(shakeTime * 70);
+    }
+
+    @Override
+    protected Audio.Track track() {
+        if (foe.isBoss()) return Audio.Track.BOSS;
+        return foe.tier() == EnemyTier.STANDARD ? Audio.Track.COMBAT : Audio.Track.ELITE;
+    }
+
     private void push(String line) {
         log.addFirst(line);
         while (log.size() > LOG_LINES) log.removeLast();
@@ -288,6 +395,7 @@ public final class CombatScreen extends BaseScreen {
     protected boolean onKeyTyped(char character) {
         if (combat.outcome() != Outcome.ONGOING || !Character.isLetter(character)) return false;
         combat.puzzle().type(character);
+        game.audio.play(Audio.Sfx.TYPE);
         if (tutorial != null) tutorial.onTyped();
         return true;
     }
@@ -352,6 +460,11 @@ public final class CombatScreen extends BaseScreen {
     @Override
     protected void update(float delta) {
         flashTime = Math.max(0, flashTime - delta);
+        shakeTime = Math.max(0, shakeTime - delta);
+        enemyFlash = Math.max(0, enemyFlash - delta);
+        playerFlash = Math.max(0, playerFlash - delta);
+        for (var p : popups) p.age += delta;
+        popups.removeIf(p -> p.age >= POPUP_SECONDS);
         layoutClues();
         var opts = options();
         if (combat.outcome() == Outcome.ONGOING) {
@@ -474,6 +587,10 @@ public final class CombatScreen extends BaseScreen {
     private void drawBars(ShapeRenderer s) {
         var b = combat.balance();
         Hud.bar(s, GRID_X, 104, GRID_W, 24, (float) combat.playerHp() / b.maxHp(), Palette.HP);
+        if (playerFlash > 0) {
+            s.setColor(1, 1, 1, playerFlash / HIT_FLASH_SECONDS * 0.6f);
+            s.rect(GRID_X, 104, GRID_W, 24);
+        }
         float segW = GRID_W / b.manaCap();
         for (int i = 0; i < b.manaCap(); i++) {
             s.setColor(i < combat.mana() ? Palette.FAITH : Palette.BAR_BACK);
@@ -558,7 +675,9 @@ public final class CombatScreen extends BaseScreen {
         text(body, Palette.TEXT, t("hud.gold", game.run().gold()), GRID_X + 400, 90);
 
         var portrait = foe.isBoss() ? SpriteNames.enemy(foe.id(), combat.phase()) : SpriteNames.enemy(foe.id());
+        if (enemyFlash > 0) game.batch.setColor(1f, 0.35f, 0.35f, 1f);
         game.sprites.draw(game.batch, portrait, RIGHT_X, 588, 3);
+        game.batch.setColor(Color.WHITE);
         var name = enemyName();
         text(game.fonts.large, Palette.TEXT, name, ENEMY_X, 696);
         var trait = foe.isBoss() ? t("hud.trial", combat.phase(), combat.phaseCount()) + " - " + traitText() : traitText();
@@ -571,6 +690,17 @@ public final class CombatScreen extends BaseScreen {
         text(body, Palette.TEXT, counterText(), ENEMY_X, 604);
 
         drawPreview();
+        for (var p : popups) {
+            float fade = 1 - p.age / POPUP_SECONDS;
+            var font = game.fonts.large;
+            glyphs.setText(font, p.text);
+            float x = p.x - glyphs.width / 2;
+            float y = p.y + p.age * 50;
+            font.setColor(0, 0, 0, fade);
+            font.draw(game.batch, p.text, x + 2, y - 2);
+            font.setColor(p.color.r, p.color.g, p.color.b, fade);
+            font.draw(game.batch, p.text, x, y);
+        }
 
         if (tutorial != null) return;
         float y = 196;

@@ -90,19 +90,24 @@ abstract class BaseScreen extends ScreenAdapter {
     }
 
     protected void closePause() {
-        overlay = Overlay.NONE;
+        setOverlay(Overlay.NONE);
     }
 
     private void openPause() {
-        overlay = Overlay.PAUSE;
+        setOverlay(Overlay.PAUSE);
         overlayMessage = "";
         rebuildOverlay();
+    }
+
+    private void setOverlay(Overlay next) {
+        overlay = next;
+        game.audio.duck(next != Overlay.NONE);
     }
 
     /** Opens the settings panel; Back returns to wherever it was opened from. */
     protected void openSettings() {
         settingsFromPause = overlay == Overlay.PAUSE;
-        overlay = Overlay.SETTINGS;
+        setOverlay(Overlay.SETTINGS);
         confirmClearRecords = false;
         overlayMessage = "";
         rebuildOverlay();
@@ -110,7 +115,7 @@ abstract class BaseScreen extends ScreenAdapter {
 
     private void closeSettings() {
         if (settingsFromPause) openPause();
-        else overlay = Overlay.NONE;
+        else setOverlay(Overlay.NONE);
     }
 
     private void rebuildOverlay() {
@@ -127,6 +132,9 @@ abstract class BaseScreen extends ScreenAdapter {
         } else {
             var s = game.settings;
             setting(t("settings.palette", t("palette." + s.palette())), s::cyclePalette);
+            volume("settings.volume.master", Settings.VOLUME_MASTER);
+            volume("settings.volume.music", Settings.VOLUME_MUSIC);
+            volume("settings.volume.sfx", Settings.VOLUME_SFX);
             setting(t("settings.tooltips", onOff(s.tooltipsEnabled())), s::toggleTooltips);
             setting(t("settings.resetTooltips"), () -> {
                 s.resetTooltips();
@@ -147,11 +155,33 @@ abstract class BaseScreen extends ScreenAdapter {
             });
             addPauseOption(t("back"), this::closeSettings);
         }
-        float y = 500;
+        float y = 545;
         for (var o : overlayOptions) {
-            o.bounds().set(W / 2 - 300, y - 40, 600, 36);
-            y -= 44;
+            o.bounds().set(W / 2 - 300, y - 34, 600, 32);
+            y -= 37;
         }
+    }
+
+    private void volume(String labelKey, String which) {
+        setting(t(labelKey, game.settings.volumeStep(which) * 10), () -> {
+            game.settings.stepVolume(which);
+            game.audio.applyVolume();
+        });
+    }
+
+    /** Menu row keys: 1-9, then 0, then minus. */
+    private static final int[] ROW_KEYS = {Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3, Input.Keys.NUM_4,
+        Input.Keys.NUM_5, Input.Keys.NUM_6, Input.Keys.NUM_7, Input.Keys.NUM_8, Input.Keys.NUM_9, Input.Keys.NUM_0,
+        Input.Keys.MINUS};
+    private static final String[] ROW_LABELS = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"};
+
+    private static int rowIndex(int keycode) {
+        for (int i = 0; i < ROW_KEYS.length; i++) if (ROW_KEYS[i] == keycode) return i;
+        return -1;
+    }
+
+    protected static String rowLabel(int index) {
+        return index < ROW_LABELS.length ? ROW_LABELS[index] : "";
     }
 
     /** A settings row: runs the change, then redraws the rows so their labels show the new values. */
@@ -171,12 +201,14 @@ abstract class BaseScreen extends ScreenAdapter {
 
     private boolean chooseOverlay(int index) {
         if (index < 0 || index >= overlayOptions.size()) return true;
+        game.audio.play(Audio.Sfx.SELECT);
         overlayOptions.get(index).action().run();
         return true;
     }
 
     @Override
     public void show() {
+        game.audio.music(track());
         Gdx.input.setInputProcessor(new InputAdapter() {
             @Override
             public boolean keyDown(int keycode) {
@@ -193,10 +225,8 @@ abstract class BaseScreen extends ScreenAdapter {
                     return true;
                 }
                 if (overlay != Overlay.NONE) {
-                    if (keycode >= Input.Keys.NUM_1 && keycode <= Input.Keys.NUM_9) {
-                        return chooseOverlay(keycode - Input.Keys.NUM_1);
-                    }
-                    return true;
+                    int row = rowIndex(keycode);
+                    return row < 0 || chooseOverlay(row);
                 }
                 if (keycode >= Input.Keys.NUM_1 && keycode <= Input.Keys.NUM_9) {
                     return choose(keycode - Input.Keys.NUM_1);
@@ -229,6 +259,7 @@ abstract class BaseScreen extends ScreenAdapter {
 
     private boolean choose(int index) {
         if (index >= options.size() || !options.get(index).enabled()) return false;
+        game.audio.play(Audio.Sfx.SELECT);
         options.get(index).action().run();
         return true;
     }
@@ -246,8 +277,12 @@ abstract class BaseScreen extends ScreenAdapter {
     public final void render(float delta) {
         ScreenUtils.clear(Palette.BACKGROUND);
         viewport.apply();
-        game.shapes.setProjectionMatrix(viewport.getCamera().combined);
-        game.batch.setProjectionMatrix(viewport.getCamera().combined);
+        var camera = viewport.getCamera();
+        float shake = shakeOffset();
+        camera.position.add(shake, shake * 0.5f, 0);
+        camera.update();
+        game.shapes.setProjectionMatrix(camera.combined);
+        game.batch.setProjectionMatrix(camera.combined);
         if (overlay == Overlay.NONE) update(delta);
         Gdx.gl.glEnable(GL20.GL_BLEND);
         game.shapes.begin(ShapeRenderer.ShapeType.Filled);
@@ -258,6 +293,10 @@ abstract class BaseScreen extends ScreenAdapter {
         game.batch.end();
         drawOverlay();
         drawTip();
+        camera.position.sub(shake, shake * 0.5f, 0);
+        camera.update();
+        game.shapes.setProjectionMatrix(camera.combined);
+        game.batch.setProjectionMatrix(camera.combined);
         if (overlay != Overlay.NONE) drawOverlayMenu();
     }
 
@@ -280,9 +319,9 @@ abstract class BaseScreen extends ScreenAdapter {
         textCentered(game.fonts.title, Palette.TEXT, t(overlay == Overlay.PAUSE ? "pause.title" : "settings.title"), 590);
         for (int i = 0; i < overlayOptions.size(); i++) {
             var b = overlayOptions.get(i).bounds();
-            text(game.fonts.body, Palette.TEXT, (i + 1) + ". " + overlayOptions.get(i).label(), b.x + 12, b.y + b.height - 10);
+            text(game.fonts.body, Palette.TEXT, rowLabel(i) + ". " + overlayOptions.get(i).label(), b.x + 12, b.y + b.height - 9);
         }
-        textCentered(game.fonts.body, Palette.ACTIVE, overlayMessage, 110);
+        textCentered(game.fonts.body, Palette.ACTIVE, overlayMessage, 108);
         textCentered(game.fonts.small, Palette.TEXT_DIM, t(overlay == Overlay.PAUSE ? "pause.help" : "settings.help"), 70);
         game.batch.end();
     }
@@ -307,6 +346,17 @@ abstract class BaseScreen extends ScreenAdapter {
     }
 
     protected void update(float delta) {}
+
+    /** Background music for this screen. */
+    protected Audio.Track track() {
+        return Audio.Track.MAP;
+    }
+
+    /** Camera offset in pixels this frame (screen shake); 0 = still. */
+    protected float shakeOffset() {
+        return 0;
+    }
+
     protected abstract void drawShapes(ShapeRenderer s);
     protected abstract void drawText();
     protected void drawOverlay() {}

@@ -15,6 +15,11 @@ public final class MainMenuScreen extends BaseScreen {
         return false;
     }
 
+    @Override
+    protected Audio.Track track() {
+        return Audio.Track.MENU;
+    }
+
     public MainMenuScreen(IsolsCross game) {
         super(game);
         if (game.hasSave()) addOption(t("menu.continue"), true, game::continueRun);

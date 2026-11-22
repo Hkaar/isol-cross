@@ -22,6 +22,11 @@ public final class Settings {
     private static final String VSYNC = "vsync";
     private static final String TUTORIAL_DONE = "tutorialDone";
     private static final String SEEN_PREFIX = "seen.";
+    public static final String VOLUME_MASTER = "volume.master";
+    public static final String VOLUME_MUSIC = "volume.music";
+    public static final String VOLUME_SFX = "volume.sfx";
+    /** Volume settings step in tenths, 0..10. */
+    public static final int VOLUME_STEPS = 10;
 
     private final Preferences prefs;
     private final Map<String, Map<ActionType, Color>> palettes;
@@ -83,6 +88,19 @@ public final class Settings {
         for (var key : List.copyOf(prefs.get().keySet())) if (key.startsWith(SEEN_PREFIX)) prefs.remove(key);
         prefs.flush();
     }
+
+    public int volumeStep(String which) {
+        return prefs.getInteger(which, which.equals(VOLUME_MUSIC) ? 6 : 8);
+    }
+
+    /** Raises a volume one step, wrapping from full back to muted. */
+    public void stepVolume(String which) {
+        prefs.putInteger(which, (volumeStep(which) + 1) % (VOLUME_STEPS + 1)).flush();
+    }
+
+    public float masterVolume() { return volumeStep(VOLUME_MASTER) / (float) VOLUME_STEPS; }
+    public float musicVolume() { return volumeStep(VOLUME_MUSIC) / (float) VOLUME_STEPS; }
+    public float sfxVolume() { return volumeStep(VOLUME_SFX) / (float) VOLUME_STEPS; }
 
     public boolean tutorialDone() {
         return prefs.getBoolean(TUTORIAL_DONE, false);
