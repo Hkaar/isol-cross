@@ -1,0 +1,34 @@
+{
+  "bone_acolyte": { "tier": "STANDARD", "hp": 22, "damage": 5, "interval": 3 },
+  "hollow_pilgrim": { "tier": "STANDARD", "hp": 20, "damage": 3, "interval": 2 },
+  "whispering_shade": {
+    "tier": "STANDARD", "hp": 22, "damage": 5, "interval": 3,
+    "brain_freeze": [ { "effect": "PLACE_BURN", "chance": 0.5, "amount": 1 } ]
+  },
+  "taunting_gargoyle": {
+    "tier": "STANDARD", "hp": 28, "damage": 6, "interval": 4,
+    "brain_freeze": [ { "effect": "ENEMY_HEAL", "chance": 1.0, "amount": 4 } ]
+  },
+  "fallen_censor": {
+    "tier": "ELITE", "hp": 50, "damage": 7, "interval": 3,
+    "start_burns": 2,
+    "brain_freeze": [ { "effect": "PLACE_BURN", "chance": 1.0, "amount": 1, "limit": 4 } ]
+  },
+  "heretic_scribe": {
+    "tier": "ELITE", "hp": 45, "damage": 7, "interval": 3,
+    "start_locks": 2,
+    "lock_every_attacks": 3
+  },
+  "mimic": {
+    "tier": "MIMIC", "hp": 50, "hp_max": 60, "damage": 8, "interval": 3,
+    "traits_from": [ "fallen_censor", "heretic_scribe" ]
+  },
+  "the_last_bishop": {
+    "tier": "BOSS",
+    "phases": [
+      { "hp": 35, "damage": 8, "interval": 3 },
+      { "hp": 35, "damage": 5, "interval": 2 },
+      { "hp": 35, "damage": 14, "interval": 4, "burn_on_attack": true }
+    ]
+  }
+}

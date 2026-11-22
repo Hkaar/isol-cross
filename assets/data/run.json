@@ -1,0 +1,54 @@
+{
+  "map": {
+    "paths": { "min": 3, "max": 4 },
+    "path_nodes": { "min": 6, "max": 8 },
+    "combat": { "min": 2, "max": 4 },
+    "elite": { "min": 1, "max": 2 },
+    "shop": { "min": 1, "max": 1 },
+    "campfire": { "min": 1, "max": 1 },
+    "chest": { "min": 0, "max": 1 },
+    "elite_min_index": 2,
+    "max_cross_links": 3
+  },
+  "potion_carry_limit": 3,
+  "shop": {
+    "potions": 3,
+    "potion_price": 20,
+    "equipment": 1,
+    "equipment_price": { "min": 60, "max": 90 },
+    "relics": 1,
+    "relic_price": { "min": 100, "max": 140 },
+    "skills": 1,
+    "skill_price": 80
+  },
+  "campfire_rest_fraction": 0.4,
+  "standard_gold": { "min": 15, "max": 25 },
+  "standard_potion_chance": 0.3,
+  "elite_gold": { "min": 40, "max": 60 },
+  "elite_potions": 1,
+  "mimic_gold": { "min": 60, "max": 90 },
+  "mimic_potions": 1,
+  "chest_weights": { "safe": 0.5, "trap": 0.3, "mimic": 0.2 },
+  "chest_safe_gold": { "min": 50, "max": 80 },
+  "chest_safe_potions": 1,
+  "chest_safe_item_chance": 0.5,
+  "drop_relic_chance": 0.5,
+  "trap_hp_fraction": 0.15,
+  "trap_burn_tiles": 2,
+  "scaling": {
+    "enemy_hp_per_floor": 0.15,
+    "enemy_damage_per_floor": 0.10,
+    "gold_per_floor": 0.10,
+    "difficulty_tiers": [ [1], [1, 2], [2, 3], [3, 4] ],
+    "standard_burns_from_floor": 2,
+    "standard_burns": 1,
+    "elite_hazard_every_floors": 2,
+    "hazard_cap": 4
+  },
+  "score": {
+    "per_letter": 1,
+    "standard": 25,
+    "elite": 75,
+    "boss": 500
+  }
+}

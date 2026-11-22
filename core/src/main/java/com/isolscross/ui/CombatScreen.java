@@ -1,0 +1,688 @@
+package com.isolscross.ui;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.math.Rectangle;
+import com.badlogic.gdx.utils.Align;
+import com.isolscross.IsolsCross;
+import com.isolscross.combat.CombatEvent;
+import com.isolscross.combat.CombatManager;
+import com.isolscross.combat.CombatManager.Outcome;
+import com.isolscross.combat.CombatSetup;
+import com.isolscross.combat.EnemyTier;
+import com.isolscross.combat.Foe;
+import com.isolscross.items.Inscription;
+import com.isolscross.items.ItemId;
+import com.isolscross.items.SkillId;
+import com.isolscross.map.NodeType;
+import com.isolscross.puzzle.Direction;
+import com.isolscross.puzzle.GridGeometry;
+import com.isolscross.puzzle.PuzzleEngine;
+import com.isolscross.puzzle.Slot;
+import com.isolscross.ui.art.SpriteNames;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
+/**
+ * Combat: crossword grid, clues, enemy portrait and counter, hazards, HP and Faith bars, potions and
+ * skills, event log, and the guided first fight's prompts (spec §3, §3.7).
+ */
+public final class CombatScreen extends BaseScreen {
+    private static final float GRID_X = 32;
+    private static final float GRID_Y = 150;
+    private static final float GRID_W = 560;
+    private static final float GRID_H = 530;
+    private static final float RIGHT_X = 624;
+    private static final float RIGHT_W = 624;
+    private static final float ENEMY_X = RIGHT_X + 112;
+    private static final float ENEMY_W = RIGHT_W - 112;
+    private static final float CLUES_TOP = 560;
+    private static final float CLUES_BOTTOM = 262;
+    private static final int LOG_LINES = 7;
+    private static final float FLASH_SECONDS = 0.6f;
+    private static final float BUTTON_W = 150;
+
+    private final Foe foe;
+    private final boolean practice;
+    private final CombatManager combat;
+    private final Deque<String> log = new ArrayDeque<>();
+    private final List<ClueRow> clueRows = new ArrayList<>();
+    private final float[] headerY = new float[Direction.values().length];
+    private final List<Action> actions = new ArrayList<>();
+    private Tutorial tutorial;
+    private int gridNumber = 1;
+    private int[][] numbers;
+    private PuzzleEngine shownPuzzle;
+    private Slot flashSlot;
+    private float flashTime;
+    private String resultText = "";
+    private BitmapFont clueFont;
+
+    private record ClueRow(Slot slot, String text, Rectangle bounds) {}
+
+    /** A potion or skill button; {@code sprite} is its icon. */
+    private record Action(String sprite, String label) {}
+
+    /**
+     * @param tutorial show the guided-fight prompts
+     * @param practice a replay from the menu: no rewards, score, or save; returns to the menu
+     */
+    public CombatScreen(IsolsCross game, Foe foe, boolean tutorial, boolean practice) {
+        super(game);
+        this.foe = foe;
+        this.practice = practice;
+        var run = game.run();
+        combat = new CombatManager(new CombatSetup(game.balance, foe, game.library(), run.rng(), run.hp(),
+                practice ? 0 : run.takePendingBurnTiles(), run.difficultyTiers(), run.loadout(), game.itemRules,
+                game.clueBank));
+        shownPuzzle = combat.puzzle();
+        numbers = GridGeometry.numberGrid(shownPuzzle.encounter().layout());
+        if (tutorial) this.tutorial = new Tutorial();
+        report(combat.openingEvents());
+        tip(foe.isBoss() ? "node.BOSS" : foe.tier() == EnemyTier.STANDARD ? "node.COMBAT" : "node.ELITE");
+        if (foe.tier() == EnemyTier.MIMIC) tip("mimic");
+        tipGridHazards();
+        rebuildActions();
+    }
+
+    private void tipGridHazards() {
+        var p = combat.puzzle();
+        for (int r = 0; r < p.rows(); r++) {
+            for (int c = 0; c < p.cols(); c++) {
+                if (p.hasBurn(r, c)) tip("hazard.burn");
+                if (p.lockMoves(r, c) > 0) tip("hazard.lock");
+                if (p.isCritical(r, c)) tip("hazard.critical");
+            }
+        }
+    }
+
+    private void rebuildActions() {
+        clearOptions();
+        actions.clear();
+        var potions = game.run().potions();
+        for (int i = 0; i < potions.size(); i++) {
+            int index = i;
+            addOption(t("potion." + potions.get(i)), true, () -> drink(index));
+            actions.add(new Action(SpriteNames.potion(potions.get(i)), t("potion.short." + potions.get(i))));
+        }
+        for (var skill : combat.skills()) {
+            addOption(t("skill." + skill), combat.skillBlocker(skill).isEmpty(), () -> useSkill(skill));
+            actions.add(new Action(SpriteNames.skill(skill), t("skill.short." + skill, combat.skillCost(skill))));
+        }
+    }
+
+    private void drink(int index) {
+        if (combat.outcome() != Outcome.ONGOING) return;
+        var potion = game.run().potions().get(index);
+        game.run().removePotion(index);
+        afterMove(combat.drink(potion));
+    }
+
+    private void useSkill(SkillId skill) {
+        if (combat.outcome() != Outcome.ONGOING) return;
+        afterMove(combat.useSkill(skill));
+    }
+
+    private void submit() {
+        afterMove(combat.submit());
+    }
+
+    private void afterMove(List<CombatEvent> events) {
+        report(events);
+        if (!practice) game.run().setHp(combat.playerHp());
+        if (combat.puzzle() != shownPuzzle) {
+            shownPuzzle = combat.puzzle();
+            gridNumber++;
+            numbers = GridGeometry.numberGrid(combat.puzzle().encounter().layout());
+            flashSlot = null;
+            tipGridHazards();
+        }
+        if (tutorial != null && !events.isEmpty()) tutorial.onMove(events);
+        switch (combat.outcome()) {
+            case ONGOING -> rebuildActions();
+            case VICTORY -> win();
+            case DEFEAT -> {
+                clearOptions();
+                endTutorial();
+                addOption(t("continue"), true, practice ? game::showMenu : game::endRun);
+            }
+        }
+    }
+
+    @Override
+    protected void addPauseOptions() {
+        if (tutorial != null) addPauseOption(t("pause.skipGuide"), () -> {
+            endTutorial();
+            closePause();
+        });
+    }
+
+    private void endTutorial() {
+        if (tutorial == null) return;
+        tutorial = null;
+        game.finishTutorial();
+    }
+
+    private void win() {
+        clearOptions();
+        endTutorial();
+        if (practice) {
+            resultText = t("tutorial.done");
+            addOption(t("continue"), true, game::showMenu);
+            return;
+        }
+        var run = game.run();
+        if (foe.isBoss()) {
+            resultText = t("reward.descend", run.floor() + 1);
+            addOption(t("continue"), true, game::finishFloor);
+            return;
+        }
+        run.recordDefeat(foe.tier());
+        boolean mimic = foe.tier() == EnemyTier.MIMIC;
+        var type = run.current() == null ? NodeType.COMBAT : run.current().type();
+        var reward = run.rollCombatReward(type, mimic);
+        int dropped = run.applyReward(reward);
+        var sb = new StringBuilder(t("reward.gold", reward.gold()));
+        for (var p : reward.potions()) sb.append("  ").append(t("reward.potion", t("potion." + p)));
+        if (dropped > 0) sb.append("  ").append(t("reward.dropped", dropped));
+        if (reward.item() != null) {
+            sb.append("  ").append(t("reward.item", t("item." + reward.item())));
+            tip((reward.item().isRelic() ? "relic." : "item.") + reward.item());
+        }
+        if (reward.skill() != null) {
+            sb.append("  ").append(t("reward.skill", t("skill." + reward.skill())));
+            tip("skill." + reward.skill());
+        }
+        resultText = sb.toString();
+        addOption(t("continue"), true, game::finishNode);
+    }
+
+    private void report(List<CombatEvent> events) {
+        for (var e : events) {
+            switch (e) {
+                case CombatEvent.WordCompleted w -> {
+                    if (!practice) game.run().recordWordSolved(w.slot().length());
+                    var line = t("log." + w.slot().type(), label(w.slot()), w.amount());
+                    if (w.critical()) line += " " + t("log.critical");
+                    push(w.autoCompleted() ? line + " " + t("log.auto") : line);
+                }
+                case CombatEvent.WordWrong w -> {
+                    push(t("log.wrong", label(w.slot())));
+                    flashSlot = w.slot();
+                    flashTime = FLASH_SECONDS;
+                }
+                case CombatEvent.BrainFreeze b -> {
+                    push(t("log.blasphemy." + b.effect(), enemyName(), b.amount()));
+                    tip("blasphemy");
+                }
+                case CombatEvent.BurnTriggered b -> push(t("log.burn", b.tiles(), b.damage()));
+                case CombatEvent.BurnNeutralized b -> push(t("log.burnNeutralized", b.tiles()));
+                case CombatEvent.BurnPlaced b -> {
+                    push(t("log.burnPlaced"));
+                    tip("hazard.burn");
+                }
+                case CombatEvent.CellLocked l -> {
+                    push(t("log.locked", l.moves()));
+                    tip("hazard.lock");
+                }
+                case CombatEvent.LocksReleased l -> push(t("log.locksReleased", l.cells()));
+                case CombatEvent.PotionDrunk p -> push(t("log.potion." + p.potion(), p.amount()));
+                case CombatEvent.ShieldGained g -> push(t("log.shield", source(g.item(), g.inscription()), g.amount()));
+                case CombatEvent.PassiveHealed h -> push(t("log.passiveHeal", source(h.item(), h.inscription()), h.amount()));
+                case CombatEvent.CounterSpared c -> push(t("log.counterSpared", t("item.SAINTS_KNUCKLEBONE")));
+                case CombatEvent.SkillUsed s -> push(t("log.skill", t("skill." + s.skill()), s.manaSpent()));
+                case CombatEvent.SkillFailed f -> push(t("log.skillFailed." + f.reason(), t("skill." + f.skill())));
+                case CombatEvent.LetterRevealed l -> push(t("log.letterRevealed"));
+                case CombatEvent.ClueRerolled c -> push(t("log.clueRerolled", label(c.slot())));
+                case CombatEvent.SplashDamage s -> push(t("log.splash", s.damage()));
+                case CombatEvent.PhaseCleared p -> {
+                    push(t("log.phaseCleared", p.nextPhase(), combat.phaseCount()));
+                    tip("bossPhase");
+                }
+                case CombatEvent.EnemyAttack a -> {
+                    push(t("log.enemyAttack", enemyName(), a.damage()));
+                    if (a.absorbed() > 0) push(t("log.shieldAbsorb", a.absorbed()));
+                    if (a.manaGained() > 0) push(t("log.faithGain", a.manaGained()));
+                }
+                case CombatEvent.GridExhausted g -> push(t("log.gridExhausted"));
+                case CombatEvent.Victory v -> push(t("end.victory", enemyName()));
+                case CombatEvent.Defeat d -> push(t("end.defeat"));
+            }
+        }
+    }
+
+    private String source(ItemId item, Inscription inscription) {
+        var name = t("item." + item);
+        return inscription == null ? name : name + " (" + t("inscription." + inscription) + ")";
+    }
+
+    private void push(String line) {
+        log.addFirst(line);
+        while (log.size() > LOG_LINES) log.removeLast();
+    }
+
+    private String label(Slot s) {
+        return t("slot.label", s.number(), t("dir." + s.direction()));
+    }
+
+    private String enemyName() {
+        return t("enemy." + foe.id());
+    }
+
+    private String traitText() {
+        if (foe.isBoss()) return t("trait.the_last_bishop." + combat.phase());
+        var trait = t("trait." + foe.traitSource());
+        return foe.tier() == EnemyTier.MIMIC ? t("trait.mimic", t("enemy." + foe.traitSource()), trait) : trait;
+    }
+
+    @Override
+    protected boolean onKeyTyped(char character) {
+        if (combat.outcome() != Outcome.ONGOING || !Character.isLetter(character)) return false;
+        combat.puzzle().type(character);
+        if (tutorial != null) tutorial.onTyped();
+        return true;
+    }
+
+    @Override
+    protected boolean onKeyDown(int keycode) {
+        if (combat.outcome() != Outcome.ONGOING) {
+            if (keycode == Input.Keys.ENTER || keycode == Input.Keys.NUMPAD_ENTER) {
+                options().get(0).action().run();
+                return true;
+            }
+            return false;
+        }
+        var p = combat.puzzle();
+        switch (keycode) {
+            case Input.Keys.ENTER, Input.Keys.NUMPAD_ENTER -> submit();
+            case Input.Keys.TAB, Input.Keys.SPACE -> p.toggleDirection();
+            case Input.Keys.BACKSPACE -> p.backspace();
+            case Input.Keys.LEFT -> p.move(0, -1);
+            case Input.Keys.RIGHT -> p.move(0, 1);
+            case Input.Keys.UP -> p.move(-1, 0);
+            case Input.Keys.DOWN -> p.move(1, 0);
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    @Override
+    protected boolean onTouch(float x, float y) {
+        if (combat.outcome() != Outcome.ONGOING) return false;
+        var p = combat.puzzle();
+        float cell = cellSize(p);
+        float left = gridLeft(p, cell);
+        float top = gridTop(p, cell);
+        int c = (int) Math.floor((x - left) / cell);
+        int r = (int) Math.floor((top - y) / cell);
+        if (x >= left && y <= top && r < p.rows() && c < p.cols()) {
+            p.select(r, c);
+            return true;
+        }
+        for (var row : clueRows) {
+            if (row.bounds().contains(x, y)) {
+                p.selectSlot(row.slot());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static float cellSize(PuzzleEngine p) {
+        return Math.min(88, Math.min(GRID_W / p.cols(), GRID_H / p.rows()));
+    }
+
+    private static float gridLeft(PuzzleEngine p, float cell) {
+        return GRID_X + (GRID_W - p.cols() * cell) / 2;
+    }
+
+    private static float gridTop(PuzzleEngine p, float cell) {
+        return GRID_Y + GRID_H - (GRID_H - p.rows() * cell) / 2;
+    }
+
+    @Override
+    protected void update(float delta) {
+        flashTime = Math.max(0, flashTime - delta);
+        layoutClues();
+        var opts = options();
+        if (combat.outcome() == Outcome.ONGOING) {
+            for (int i = 0; i < opts.size(); i++) opts.get(i).bounds().set(GRID_X + i * (BUTTON_W + 6), 8, BUTTON_W, 50);
+        } else {
+            layoutOptions(W / 2 - 200, 260, 400);
+        }
+    }
+
+    /** Measures clue rows; drops to the small font when the body font would overflow the panel. */
+    private void layoutClues() {
+        for (var font : List.of(game.fonts.body, game.fonts.small)) {
+            clueRows.clear();
+            clueFont = font;
+            float gap = font == game.fonts.body ? 10 : 6;
+            float y = CLUES_TOP;
+            for (var dir : Direction.values()) {
+                y -= 8;
+                headerY[dir.ordinal()] = y;
+                y -= font.getLineHeight() + gap;
+                for (var slot : combat.puzzle().slots()) {
+                    if (slot.direction() != dir) continue;
+                    var text = slot.number() + ". " + combat.puzzle().clueOf(slot) + " (" + slot.length() + ")";
+                    if (combat.puzzle().isSolved(slot)) text += " " + t("clues.solved");
+                    glyphs.setText(font, text, Palette.TEXT, RIGHT_W - 44, Align.left, true);
+                    float h = Math.max(glyphs.height, 16) + gap;
+                    clueRows.add(new ClueRow(slot, text, new Rectangle(RIGHT_X, y - h, RIGHT_W, h)));
+                    y -= h + 2;
+                }
+            }
+            if (y >= CLUES_BOTTOM) return;
+        }
+    }
+
+    @Override
+    protected void drawShapes(ShapeRenderer s) {
+        drawGrid(s);
+        drawBars(s);
+        drawClueShapes(s);
+        if (combat.outcome() == Outcome.ONGOING) drawOptionShapes(s);
+    }
+
+    private void drawGrid(ShapeRenderer s) {
+        var p = combat.puzzle();
+        float cell = cellSize(p);
+        float left = gridLeft(p, cell);
+        float top = gridTop(p, cell);
+        s.setColor(Palette.PANEL);
+        s.rect(left - 6, top - p.rows() * cell - 6, p.cols() * cell + 12, p.rows() * cell + 12);
+        for (int r = 0; r < p.rows(); r++) {
+            for (int c = 0; c < p.cols(); c++) {
+                if (p.isBlack(r, c)) continue;
+                float x = left + c * cell;
+                float y = top - (r + 1) * cell;
+                var across = p.slotAt(r, c, Direction.ACROSS);
+                var down = p.slotAt(r, c, Direction.DOWN);
+                if (across != null && down != null) {
+                    SlotArt.pattern(s, across.type(), x, y + cell / 2, cell, cell / 2);
+                    SlotArt.pattern(s, down.type(), x, y, cell, cell / 2);
+                } else {
+                    SlotArt.pattern(s, (across != null ? across : down).type(), x, y, cell, cell);
+                }
+                Hud.outline(s, x, y, cell, cell, 1.5f, Palette.CELL_BORDER);
+                if (p.isCritical(r, c)) Hud.outline(s, x + 2, y + 2, cell - 4, cell - 4, 3, Palette.CRITICAL);
+                if (p.hasBurn(r, c)) Hud.outline(s, x + 2, y + 2, cell - 4, cell - 4, 3, Palette.BURN);
+                if (p.lockMoves(r, c) > 0) {
+                    s.setColor(Palette.LOCK_SHADE);
+                    s.rect(x, y, cell, cell);
+                }
+            }
+        }
+        var active = p.activeSlot();
+        if (active != null && combat.outcome() == Outcome.ONGOING) {
+            slotOutline(s, active, left, top, cell, 4f, Palette.ACTIVE);
+            float cx = left + p.cursorCol() * cell;
+            float cy = top - (p.cursorRow() + 1) * cell;
+            s.setColor(Palette.ACTIVE.r, Palette.ACTIVE.g, Palette.ACTIVE.b, 0.35f);
+            s.rect(cx, cy, cell, cell);
+            Hud.outline(s, cx + 3, cy + 3, cell - 6, cell - 6, 3f, Palette.ACTIVE);
+        }
+        if (flashSlot != null && flashTime > 0) slotOutline(s, flashSlot, left, top, cell, 5f, Palette.WRONG);
+        float icon = cell * 0.24f;
+        for (var slot : p.slots()) {
+            float x = left + slot.col() * cell;
+            float y = top - (slot.row() + 1) * cell;
+            float iy = slot.direction() == Direction.ACROSS ? y + cell - icon * 0.8f : y + icon * 0.8f;
+            SlotArt.icon(s, slot.type(), x + cell - icon * 0.8f, iy, icon);
+        }
+    }
+
+    private static void slotOutline(ShapeRenderer s, Slot slot, float left, float top, float cell, float width,
+                                    Color color) {
+        int rows = slot.direction() == Direction.DOWN ? slot.length() : 1;
+        int cols = slot.direction() == Direction.ACROSS ? slot.length() : 1;
+        Hud.outline(s, left + slot.col() * cell, top - (slot.row() + rows) * cell, cols * cell, rows * cell, width,
+                color);
+    }
+
+    private void drawBars(ShapeRenderer s) {
+        var b = combat.balance();
+        Hud.bar(s, GRID_X, 104, GRID_W, 24, (float) combat.playerHp() / b.maxHp(), Palette.HP);
+        float segW = GRID_W / b.manaCap();
+        for (int i = 0; i < b.manaCap(); i++) {
+            s.setColor(i < combat.mana() ? Palette.FAITH : Palette.BAR_BACK);
+            s.rect(GRID_X + i * segW + 1, 70, segW - 2, 24);
+        }
+        Hud.bar(s, ENEMY_X, 618, ENEMY_W, 24, (float) combat.enemyHp() / combat.enemyMaxHp(), Palette.HP);
+        // Counter pips: filled = moves left before the enemy acts.
+        int interval = foe.isBoss() ? foe.phases().get(combat.phase() - 1).interval() : foe.interval();
+        for (int i = 0; i < interval; i++) {
+            float cx = RIGHT_X + RIGHT_W - 10 - i * 26;
+            s.setColor(Palette.BAR_BACK);
+            s.circle(cx, 596, 10, 20);
+            if (i < combat.counter()) {
+                s.setColor(Palette.ACTIVE);
+                s.circle(cx, 596, 7, 20);
+            }
+        }
+    }
+
+    private void drawClueShapes(ShapeRenderer s) {
+        var active = combat.puzzle().activeSlot();
+        for (var row : clueRows) {
+            var b = row.bounds();
+            if (row.slot().equals(active)) {
+                s.setColor(Palette.PANEL);
+                s.rect(b.x, b.y, b.width, b.height);
+                s.setColor(Palette.ACTIVE);
+                s.rect(b.x, b.y, 4, b.height);
+            }
+            SlotArt.icon(s, row.slot().type(), b.x + 20, b.y + b.height - 12, 18);
+        }
+        if (active != null && combat.outcome() == Outcome.ONGOING) SlotArt.icon(s, active.type(), RIGHT_X + 12, 240, 20);
+    }
+
+    @Override
+    protected void drawText() {
+        drawGridText();
+        drawHudText();
+        drawClueText();
+        if (combat.outcome() == Outcome.ONGOING) drawActionButtons();
+    }
+
+    private void drawGridText() {
+        var p = combat.puzzle();
+        float cell = cellSize(p);
+        float left = gridLeft(p, cell);
+        float top = gridTop(p, cell);
+        var letterFont = cell >= 64 ? game.fonts.title : game.fonts.large;
+        int markScale = cell >= 64 ? 2 : 1;
+        for (int r = 0; r < p.rows(); r++) {
+            for (int c = 0; c < p.cols(); c++) {
+                if (p.isBlack(r, c)) continue;
+                float x = left + c * cell;
+                float y = top - r * cell;
+                if (numbers[r][c] > 0) text(game.fonts.small, Palette.LETTER_LOCKED, Integer.toString(numbers[r][c]), x + 4, y - 4);
+                if (p.isCritical(r, c)) game.sprites.draw(game.batch, SpriteNames.TILE_CRITICAL, x + 3, y - cell + 3, markScale);
+                if (p.hasBurn(r, c)) game.sprites.draw(game.batch, SpriteNames.TILE_BURN, x + 3, y - cell + 3, markScale);
+                if (p.lockMoves(r, c) > 0) {
+                    game.sprites.draw(game.batch, SpriteNames.TILE_LOCK, x + cell / 2 - 12, y - cell / 2 - 12, 2);
+                    text(game.fonts.small, Palette.CELL, Integer.toString(p.lockMoves(r, c)), x + cell - 14, y - cell + 12);
+                }
+                char ch = p.entry(r, c);
+                if (ch != 0) {
+                    var color = p.isSolvedCell(r, c) ? Palette.LETTER_LOCKED
+                            : p.isRevealed(r, c) ? Palette.LETTER_REVEALED : Palette.LETTER_TYPED;
+                    glyphs.setText(letterFont, String.valueOf(ch), color, cell, Align.center, false);
+                    letterFont.draw(game.batch, glyphs, x, y - (cell - glyphs.height) / 2);
+                }
+            }
+        }
+        text(game.fonts.small, Palette.TEXT_DIM, t("help"), GRID_X, H - 12);
+        var right = practice ? t("hud.practice") : t("hud.floor", game.run().floor()) + "   " + t("hud.grid", gridNumber);
+        game.fonts.small.draw(game.batch, right, RIGHT_X, H - 12, RIGHT_W, Align.right, false);
+    }
+
+    private void drawHudText() {
+        var b = combat.balance();
+        var body = game.fonts.body;
+        text(body, Palette.TEXT, t("hud.hp", combat.playerHp(), b.maxHp()), GRID_X + 8, 124);
+        text(body, Palette.TEXT, t("hud.faith", combat.mana(), b.manaCap()), GRID_X + 8, 90);
+        if (combat.shield() > 0) text(body, Palette.TEXT, t("hud.shield", combat.shield()), GRID_X + 320, 124);
+        text(body, Palette.TEXT, t("hud.gold", game.run().gold()), GRID_X + 400, 90);
+
+        var portrait = foe.isBoss() ? SpriteNames.enemy(foe.id(), combat.phase()) : SpriteNames.enemy(foe.id());
+        game.sprites.draw(game.batch, portrait, RIGHT_X, 588, 3);
+        var name = enemyName();
+        text(game.fonts.large, Palette.TEXT, name, ENEMY_X, 696);
+        var trait = foe.isBoss() ? t("hud.trial", combat.phase(), combat.phaseCount()) + " - " + traitText() : traitText();
+        textWrapped(game.fonts.small, Palette.TEXT_DIM, trait + "  " + t("hud.attack", combat.enemyDamage()), ENEMY_X,
+                664, ENEMY_W);
+        var bodyFont = game.fonts.body;
+        bodyFont.setColor(Palette.TEXT);
+        bodyFont.draw(game.batch, t("hud.enemyHp", combat.enemyHp(), combat.enemyMaxHp()), ENEMY_X, 638, ENEMY_W,
+                Align.center, false);
+        text(body, Palette.TEXT, counterText(), ENEMY_X, 604);
+
+        drawPreview();
+
+        if (tutorial != null) return;
+        float y = 196;
+        boolean first = true;
+        for (var line : log) {
+            text(game.fonts.small, first ? Palette.TEXT : Palette.TEXT_DIM, line, RIGHT_X, y);
+            y -= 18;
+            first = false;
+        }
+    }
+
+    private void drawActionButtons() {
+        var opts = options();
+        for (int i = 0; i < opts.size(); i++) {
+            var bnd = opts.get(i).bounds();
+            var a = actions.get(i);
+            game.batch.setColor(opts.get(i).enabled() ? Color.WHITE : Color.DARK_GRAY);
+            game.sprites.draw(game.batch, a.sprite(), bnd.x + 6, bnd.y + 14, 2);
+            game.batch.setColor(Color.WHITE);
+            text(game.fonts.small, Palette.ACTIVE, Integer.toString(i + 1), bnd.x + 6, bnd.y + bnd.height - 4);
+            textWrapped(game.fonts.small, opts.get(i).enabled() ? Palette.TEXT : Palette.TEXT_DIM, a.label(),
+                    bnd.x + 42, bnd.y + bnd.height - 8, BUTTON_W - 44);
+        }
+        if (opts.isEmpty()) text(game.fonts.small, Palette.TEXT_DIM, t("combat.noActions"), GRID_X, 40);
+    }
+
+    private String counterText() {
+        int n = combat.counter();
+        return n == 1 ? t("hud.counter.one") : t("hud.counter", n);
+    }
+
+    private void drawPreview() {
+        var p = combat.puzzle();
+        var slot = p.activeSlot();
+        if (slot == null || combat.outcome() != Outcome.ONGOING) return;
+        String text;
+        if (p.isSolved(slot)) {
+            text = t("preview.solved", label(slot));
+        } else {
+            text = t("preview", label(slot), t("action." + slot.type()), combat.preview(slot), t("unit." + slot.type()));
+            if (p.crossesCritical(slot)) text += " " + t("preview.critical");
+        }
+        text(game.fonts.body, Palette.TEXT, text, RIGHT_X + 30, 248);
+        int crossings = p.solvedCells(slot);
+        String detail = !p.isSolved(slot) && crossings > 0
+                ? t("preview.crossings", crossings)
+                : t(p.canSubmit() ? "preview.ready" : "preview.notReady");
+        text(game.fonts.small, Palette.TEXT_DIM, detail, RIGHT_X + 30, 224);
+    }
+
+    private void drawClueText() {
+        text(clueFont, Palette.TEXT_DIM, t("clues.across"), RIGHT_X, headerY[Direction.ACROSS.ordinal()]);
+        text(clueFont, Palette.TEXT_DIM, t("clues.down"), RIGHT_X, headerY[Direction.DOWN.ordinal()]);
+        for (var row : clueRows) {
+            var b = row.bounds();
+            var color = combat.puzzle().isSolved(row.slot()) ? Palette.TEXT_DIM : Palette.TEXT;
+            glyphs.setText(clueFont, row.text(), color, RIGHT_W - 44, Align.left, true);
+            clueFont.draw(game.batch, glyphs, RIGHT_X + 38, b.y + b.height - (clueFont == game.fonts.body ? 6 : 8));
+        }
+    }
+
+    @Override
+    protected void drawOverlay() {
+        if (combat.outcome() == Outcome.ONGOING) {
+            if (tutorial != null) drawTutorialPrompt();
+            return;
+        }
+        var s = game.shapes;
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        s.begin(ShapeRenderer.ShapeType.Filled);
+        s.setColor(Palette.OVERLAY);
+        s.rect(0, 0, W, H);
+        drawOptionShapes(s);
+        s.end();
+        game.batch.begin();
+        boolean won = combat.outcome() == Outcome.VICTORY;
+        textCentered(game.fonts.title, Palette.TEXT, won ? t("end.victory", enemyName()) : t("end.defeat"), H / 2 + 110);
+        if (won) {
+            glyphs.setText(game.fonts.body, resultText, Palette.ACTIVE, W - 200, Align.center, true);
+            game.fonts.body.draw(game.batch, glyphs, 100, H / 2 + 50);
+        }
+        drawOptionText();
+        game.batch.end();
+    }
+
+    private void drawTutorialPrompt() {
+        var s = game.shapes;
+        float x = RIGHT_X;
+        float w = RIGHT_W;
+        glyphs.setText(game.fonts.body, t("tutorial." + tutorial.step), Palette.TEXT, w - 32, Align.left, true);
+        float h = glyphs.height + 56;
+        float y = 210 - h;
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        s.begin(ShapeRenderer.ShapeType.Filled);
+        s.setColor(Palette.OVERLAY);
+        s.rect(x, y, w, h);
+        Hud.outline(s, x, y, w, h, 3, Palette.ACTIVE);
+        s.end();
+        game.batch.begin();
+        game.fonts.body.draw(game.batch, glyphs, x + 16, y + h - 16);
+        text(game.fonts.small, Palette.TEXT_DIM, t("tutorial.skip"), x + 16, y + 18);
+        game.batch.end();
+    }
+
+    /**
+     * Guided first fight (spec §3.7): typing and navigation, word colors and actions, the enemy counter,
+     * then what a wrong guess costs. Each prompt advances on the player's own action.
+     */
+    private final class Tutorial {
+        private int step;
+        private int movesInStep;
+
+        void onTyped() {
+            if (step == 0) step = 1;
+        }
+
+        void onMove(List<CombatEvent> events) {
+            movesInStep++;
+            boolean wrong = events.stream().anyMatch(e -> e instanceof CombatEvent.WordWrong);
+            boolean attacked = events.stream().anyMatch(e -> e instanceof CombatEvent.EnemyAttack);
+            switch (step) {
+                case 0, 1 -> advance(2);
+                case 2 -> {
+                    if (attacked || movesInStep >= 2) advance(3);
+                }
+                case 3 -> {
+                    if (wrong || movesInStep >= 2) advance(4);
+                }
+                default -> { }
+            }
+            if (step >= 4) endTutorial();
+        }
+
+        private void advance(int next) {
+            step = next;
+            movesInStep = 0;
+        }
+    }
+}

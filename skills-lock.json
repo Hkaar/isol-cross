@@ -1,0 +1,68 @@
+{
+  "version": 2,
+  "skills": {
+    "caveman": {
+      "source": "juliusbrussee/caveman",
+      "commit": "a192894723a8f47e7f504c7b5041967ff1f18e55",
+      "sourceType": "github",
+      "skillPath": "skills/caveman/SKILL.md",
+      "computedHash": "b51af74aacdadbc3c2d6bb79f05db58dc521854b87f7ffabd48faf286a81ed31"
+    },
+    "libgdx-application-lifecycle": {
+      "source": "kyu-n/gdx-claude-skills",
+      "commit": "0887af25df8f7e19ac044f37f2900d1c5237d370",
+      "sourceType": "github",
+      "skillPath": "skills/libgdx-application-lifecycle/SKILL.md",
+      "computedHash": "e40541a3ecee5ab8867836e9fbef9e1ad2afba2de4cc07d29c2c9ed38abde1e4"
+    },
+    "libgdx-audio-lifecycle": {
+      "source": "kyu-n/gdx-claude-skills",
+      "commit": "0887af25df8f7e19ac044f37f2900d1c5237d370",
+      "sourceType": "github",
+      "skillPath": "skills/libgdx-audio-lifecycle/SKILL.md",
+      "computedHash": "b40c3bf5e2f02da87b0260c290add326dd3424ea9f73b35d8b045d4a5e7bc5ac"
+    },
+    "libgdx-collections-json": {
+      "source": "kyu-n/gdx-claude-skills",
+      "commit": "0887af25df8f7e19ac044f37f2900d1c5237d370",
+      "sourceType": "github",
+      "skillPath": "skills/libgdx-collections-json/SKILL.md",
+      "computedHash": "8658cebe4ccd1e79464647f98bc52da560c5d71791b4fbd78fbfbf4ffdd0077a"
+    },
+    "libgdx-freetype": {
+      "source": "kyu-n/gdx-claude-skills",
+      "commit": "0887af25df8f7e19ac044f37f2900d1c5237d370",
+      "sourceType": "github",
+      "skillPath": "skills/libgdx-freetype/SKILL.md",
+      "computedHash": "1809eb18a2b5440da36501c85da42978b12587e1153ec20f85d967bcfb550668"
+    },
+    "libgdx-headless-backend": {
+      "source": "kyu-n/gdx-claude-skills",
+      "commit": "0887af25df8f7e19ac044f37f2900d1c5237d370",
+      "sourceType": "github",
+      "skillPath": "skills/libgdx-headless-backend/SKILL.md",
+      "computedHash": "2929c9996c913e0dddaa330daafba5c95184e2c8c73d1639dd6ed1e25f06f0ad"
+    },
+    "libgdx-lwjgl3-desktop": {
+      "source": "kyu-n/gdx-claude-skills",
+      "commit": "0887af25df8f7e19ac044f37f2900d1c5237d370",
+      "sourceType": "github",
+      "skillPath": "skills/libgdx-lwjgl3-desktop/SKILL.md",
+      "computedHash": "9cc99fa5d868d894088df5629dcf4e8431cb49cf0490f79d541af9ea493678b6"
+    },
+    "libgdx-scene2d-ui": {
+      "source": "kyu-n/gdx-claude-skills",
+      "commit": "0887af25df8f7e19ac044f37f2900d1c5237d370",
+      "sourceType": "github",
+      "skillPath": "skills/libgdx-scene2d-ui/SKILL.md",
+      "computedHash": "bb3f139e44e8ed018102b667c53bb3b4ab27b52d1e42772a8df61175f0300785"
+    },
+    "systematic-debugging": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "computedHash": "79ff0583175346e39431b0dc713b223edd1bd7a7ea2b6c8b78b2fb9a3fed6782"
+    }
+  }
+}

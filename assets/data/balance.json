@@ -1,0 +1,25 @@
+{
+  "player": {
+    "max_hp": 60,
+    "base_attack": 2,
+    "base_defense": 1,
+    "mana_per_letter": 0.5,
+    "starting_mana": 1,
+    "mana_cap": 10,
+    "mana_per_enemy_hit": 1
+  },
+  "combat": {
+    "shield_decay": 0.5,
+    "auto_complete_multiplier": 0.5,
+    "critical_multiplier": 2,
+    "intersection_bonus": 0.25,
+    "action_shares": { "recover": 0.25, "mana": 0.25 },
+    "burn_damage": 3,
+    "locked_cell_moves": 3
+  },
+  "potions": {
+    "healing_hp": 15,
+    "mana": 3,
+    "reveal_cells": 2
+  }
+}

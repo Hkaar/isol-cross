@@ -1,0 +1,27 @@
+{
+  "equipment": {
+    "THESAURUS_BLADE": { "primary": 5, "min_length": 6 },
+    "PENITENTS_MANTLE": { "primary": 3, "min_length": 5, "shield_decay": 0.25 },
+    "ROSARY_OF_CROSSINGS": { "primary": 1, "intersection_bonus": 0.35 }
+  },
+  "strengthen_multiplier": 1.5,
+  "relics": {
+    "VOWEL_STONE": { "shield": 2, "min_vowels": 3 },
+    "SAINTS_KNUCKLEBONE": {},
+    "CRACKED_CENSER": { "heal": 2 }
+  },
+  "inscriptions": {
+    "KEEN_EDGE": 1,
+    "WARDING": 1,
+    "DEVOTION": 1,
+    "BINDING": 0.05,
+    "LITANY": 1
+  },
+  "litany_min_length": 6,
+  "skills": {
+    "REVEAL_LETTER": { "cost": 1 },
+    "CLUE_REROLL": { "cost": 1 },
+    "CROSS_SLASH": { "cost": 3, "splash_damage": 6 }
+  },
+  "critical_tiles_per_grid": 1
+}

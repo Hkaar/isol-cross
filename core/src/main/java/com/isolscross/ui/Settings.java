@@ -1,0 +1,106 @@
+package com.isolscross.ui;
+
+import com.badlogic.gdx.Graphics;
+import com.badlogic.gdx.Preferences;
+import com.badlogic.gdx.graphics.Color;
+import com.isolscross.puzzle.ActionType;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Player settings and first-time flags, persisted in libGDX Preferences: color palette, tooltips on/off,
+ * fullscreen, vsync, tutorial done, and which tooltip topics have been seen.
+ */
+public final class Settings {
+    public static final int WINDOW_WIDTH = 1280;
+    public static final int WINDOW_HEIGHT = 720;
+
+    private static final String PALETTE = "palette";
+    private static final String TOOLTIPS = "tooltips";
+    private static final String FULLSCREEN = "fullscreen";
+    private static final String VSYNC = "vsync";
+    private static final String TUTORIAL_DONE = "tutorialDone";
+    private static final String SEEN_PREFIX = "seen.";
+
+    private final Preferences prefs;
+    private final Map<String, Map<ActionType, Color>> palettes;
+    private final List<String> paletteNames;
+
+    public Settings(Preferences prefs, Map<String, Map<ActionType, Color>> palettes) {
+        this.prefs = prefs;
+        this.palettes = palettes;
+        this.paletteNames = new ArrayList<>(palettes.keySet());
+        if (!palettes.containsKey(palette())) prefs.putString(PALETTE, paletteNames.get(0)).flush();
+        Palette.apply(palettes.get(palette()));
+    }
+
+    public String palette() {
+        return prefs.getString(PALETTE, paletteNames.get(0));
+    }
+
+    public void cyclePalette() {
+        int next = (paletteNames.indexOf(palette()) + 1) % paletteNames.size();
+        prefs.putString(PALETTE, paletteNames.get(next)).flush();
+        Palette.apply(palettes.get(palette()));
+    }
+
+    public boolean tooltipsEnabled() {
+        return prefs.getBoolean(TOOLTIPS, true);
+    }
+
+    public void toggleTooltips() {
+        prefs.putBoolean(TOOLTIPS, !tooltipsEnabled()).flush();
+    }
+
+    public boolean fullscreen() {
+        return prefs.getBoolean(FULLSCREEN, false);
+    }
+
+    public void toggleFullscreen(Graphics graphics) {
+        prefs.putBoolean(FULLSCREEN, !fullscreen()).flush();
+        applyDisplay(graphics);
+    }
+
+    public boolean vsync() {
+        return prefs.getBoolean(VSYNC, true);
+    }
+
+    public void toggleVsync(Graphics graphics) {
+        prefs.putBoolean(VSYNC, !vsync()).flush();
+        applyDisplay(graphics);
+    }
+
+    /** Applies fullscreen and vsync; called at startup and whenever they change. */
+    public void applyDisplay(Graphics graphics) {
+        if (fullscreen()) graphics.setFullscreenMode(graphics.getDisplayMode());
+        else if (graphics.isFullscreen()) graphics.setWindowedMode(WINDOW_WIDTH, WINDOW_HEIGHT);
+        graphics.setVSync(vsync());
+    }
+
+    /** Every tooltip shows again the next time its topic comes up. */
+    public void resetTooltips() {
+        for (var key : List.copyOf(prefs.get().keySet())) if (key.startsWith(SEEN_PREFIX)) prefs.remove(key);
+        prefs.flush();
+    }
+
+    public boolean tutorialDone() {
+        return prefs.getBoolean(TUTORIAL_DONE, false);
+    }
+
+    public void markTutorialDone() {
+        prefs.putBoolean(TUTORIAL_DONE, true).flush();
+    }
+
+    /** The guided fight runs again on the next new run's first combat. */
+    public void resetTutorial() {
+        prefs.putBoolean(TUTORIAL_DONE, false).flush();
+    }
+
+    /** True the first time a topic comes up while tooltips are on; marks it seen. */
+    public boolean firstSight(String topic) {
+        if (!tooltipsEnabled() || prefs.getBoolean(SEEN_PREFIX + topic, false)) return false;
+        prefs.putBoolean(SEEN_PREFIX + topic, true).flush();
+        return true;
+    }
+}

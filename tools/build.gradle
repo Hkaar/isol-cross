@@ -1,0 +1,15 @@
+plugins {
+  id 'application'
+}
+
+dependencies {
+  implementation project(':core')
+}
+
+application {
+  mainClass = 'com.isolscross.tools.SliceViewer'
+}
+
+run {
+  workingDir = rootProject.projectDir
+}

@@ -1,0 +1,6 @@
+{
+  "default": { "attack": "D13833FF", "recover": "339E4DFF", "mana": "386BE6FF" },
+  "protanopia": { "attack": "E69F00FF", "recover": "56B4E9FF", "mana": "CC79A7FF" },
+  "deuteranopia": { "attack": "D55E00FF", "recover": "56B4E9FF", "mana": "F0E442FF" },
+  "tritanopia": { "attack": "D55E00FF", "recover": "CC79A7FF", "mana": "009E73FF" }
+}
