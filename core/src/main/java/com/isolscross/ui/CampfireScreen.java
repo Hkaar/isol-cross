@@ -91,7 +91,7 @@ public final class CampfireScreen extends BaseScreen {
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        layoutOptions(W / 2 - 260, 410, 520);
+        layoutOptions(W / 2 - 320, 410, 640);
         drawOptionShapes(s);
         messageBox(s, message, 216);
     }

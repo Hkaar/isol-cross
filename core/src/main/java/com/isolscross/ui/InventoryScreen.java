@@ -1,6 +1,7 @@
 package com.isolscross.ui;
 
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.utils.Align;
 import com.isolscross.IsolsCross;
 import com.isolscross.items.EquipSlot;
 import com.isolscross.items.ItemState;
@@ -51,7 +52,7 @@ public final class InventoryScreen extends BaseScreen {
         chrome.panel(s, 40, 388, 680, 216);
         chrome.panel(s, 40, 208, 680, 168);
         chrome.panel(s, 40, 28, 680, 168);
-        layoutOptions(760, 604, 460);
+        layoutOptions(760, 604, 480);
         drawOptionShapes(s);
     }
 
@@ -67,7 +68,7 @@ public final class InventoryScreen extends BaseScreen {
             text(small, Palette.TEXT_DIM, t("slot." + slot), 112, top);
             if (item != null) {
                 game.sprites.draw(game.batch, SpriteNames.item(item.id()), 56, top - 48, 3);
-                text(body, Palette.TEXT, describe(item), 112, top - 14);
+                textFit(body, Palette.TEXT, describe(item), 112, top - 14, 720 - PAD - 112, Align.left);
                 textWrapped(small, Palette.TEXT_DIM, t("item.desc." + item.id()), 112, top - 34, 520);
             } else {
                 text(body, Palette.TEXT_DIM, t("inventory.empty"), 112, top - 14);
