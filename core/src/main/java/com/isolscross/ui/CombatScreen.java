@@ -768,7 +768,6 @@ public final class CombatScreen extends BaseScreen {
 
     private void drawActionButtons() {
         var opts = options();
-        drawOptionSkins();
         for (int i = 0; i < opts.size(); i++) {
             var bnd = opts.get(i).bounds();
             var a = actions.get(i);

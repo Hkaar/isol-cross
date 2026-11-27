@@ -15,6 +15,7 @@ import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.isolscross.IsolsCross;
+import com.isolscross.items.EquipSlot;
 import com.isolscross.ui.art.SpriteNames;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -22,13 +23,12 @@ import java.util.Deque;
 import java.util.List;
 
 /**
- * Shared frame for every screen: a 1280×720 virtual canvas, a numbered option menu (number keys or
- * click), and the run HUD (HP, gold, potions).
+ * Shared frame for every screen: a 1280×720 virtual canvas, an option menu (hover, arrow keys + Enter,
+ * number keys, or click), optional title banner and top bar, and hover tooltips.
  */
 abstract class BaseScreen extends ScreenAdapter {
     static final float W = 1280;
     static final float H = 720;
-    static final float RUN_HUD_W = 340;
 
     protected final IsolsCross game;
     protected final FitViewport viewport = new FitViewport(W, H);
@@ -41,6 +41,14 @@ abstract class BaseScreen extends ScreenAdapter {
     private boolean settingsFromPause;
     private boolean confirmClearRecords;
     private String overlayMessage = "";
+    protected final Chrome chrome;
+    private final MenuNav nav = new MenuNav();
+    private final MenuNav overlayNav = new MenuNav();
+    private final Vector2 mouse = new Vector2();
+    private Tip hovered;
+    private boolean hoverActive;
+
+    private record Tip(String title, String body) {}
 
     /** Modal menus drawn over any screen: the Esc pause menu and the settings panel. */
     private enum Overlay { NONE, PAUSE, SETTINGS }
@@ -49,6 +57,7 @@ abstract class BaseScreen extends ScreenAdapter {
 
     protected BaseScreen(IsolsCross game) {
         this.game = game;
+        this.chrome = new Chrome(game);
     }
 
     protected String t(String key, Object... args) {
@@ -103,6 +112,7 @@ abstract class BaseScreen extends ScreenAdapter {
 
     private void setOverlay(Overlay next) {
         overlay = next;
+        overlayNav.clear();
         game.audio.duck(next != Overlay.NONE);
     }
 
@@ -157,10 +167,8 @@ abstract class BaseScreen extends ScreenAdapter {
             });
             addPauseOption(t("back"), this::closeSettings);
         }
-        float y = 545;
-        for (var o : overlayOptions) {
-            o.bounds().set(W / 2 - 300, y - 34, 600, 32);
-            y -= 37;
+        for (int i = 0; i < overlayOptions.size(); i++) {
+            overlayOptions.get(i).bounds().set(W / 2 - 300, 590 - (i + 1) * 37, 600, 37);
         }
     }
 
@@ -228,8 +236,10 @@ abstract class BaseScreen extends ScreenAdapter {
                 }
                 if (overlay != Overlay.NONE) {
                     int row = rowIndex(keycode);
-                    return row < 0 || chooseOverlay(row);
+                    if (row >= 0) return chooseOverlay(row);
+                    return navigate(keycode, overlayNav, overlayOptions, true);
                 }
+                if (arrowNav() && navigate(keycode, nav, options, false)) return true;
                 if (keycode >= Input.Keys.NUM_1 && keycode <= Input.Keys.NUM_9) {
                     return choose(keycode - Input.Keys.NUM_1);
                 }
@@ -256,6 +266,26 @@ abstract class BaseScreen extends ScreenAdapter {
                 }
                 return onTouch(touch.x, touch.y);
             }
+
+            @Override
+            public boolean mouseMoved(int screenX, int screenY) {
+                if (!tips.isEmpty()) return false;
+                viewport.unproject(touch.set(screenX, screenY));
+                boolean inOverlay = overlay != Overlay.NONE;
+                var list = inOverlay ? overlayOptions : options;
+                var n = inOverlay ? overlayNav : nav;
+                for (int i = 0; i < list.size(); i++) {
+                    var o = list.get(i);
+                    if (o.enabled() && o.bounds().contains(touch)) {
+                        n.select(i);
+                        hoverActive = true;
+                        return false;
+                    }
+                }
+                if (hoverActive) n.clear();
+                hoverActive = false;
+                return false;
+            }
         });
     }
 
@@ -264,6 +294,52 @@ abstract class BaseScreen extends ScreenAdapter {
         game.audio.play(Audio.Sfx.SELECT);
         options.get(index).action().run();
         return true;
+    }
+
+    /** Arrow keys and Enter over a menu; returns whether the key was consumed. */
+    private boolean navigate(int keycode, MenuNav n, List<Option> list, boolean inOverlay) {
+        switch (keycode) {
+            case Input.Keys.UP, Input.Keys.LEFT -> n.move(-1, enabledFlags(list));
+            case Input.Keys.DOWN, Input.Keys.RIGHT -> n.move(1, enabledFlags(list));
+            case Input.Keys.ENTER, Input.Keys.NUMPAD_ENTER -> {
+                if (n.selected() < 0) return false;
+                return inOverlay ? chooseOverlay(n.selected()) : choose(n.selected());
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean[] enabledFlags(List<Option> list) {
+        var flags = new boolean[list.size()];
+        for (int i = 0; i < flags.length; i++) flags[i] = list.get(i).enabled();
+        return flags;
+    }
+
+    /** Whether Up/Down/Left/Right/Enter move through the options; combat turns this off while the grid has focus. */
+    protected boolean arrowNav() { return true; }
+
+    /** Title shown on a parchment ribbon at the top; null for none. */
+    protected String bannerTitle() { return null; }
+
+    /** Non-null shows the top bar (HP, gold, slots, floor); the string is secondary text, may be empty. */
+    protected String topBarInfo() { return null; }
+
+    protected int shownHp() { return game.run().hp(); }
+    protected int shownMaxHp() { return game.run().maxHp(); }
+
+    /** Highlights an option up front so Enter activates it. */
+    protected void preselect(int index) { nav.select(index); }
+
+    protected int selectedOption() { return nav.selected(); }
+
+    /** Registers a hover tooltip for a rect; call from the text pass. First hit this frame wins. */
+    protected void hover(float x, float y, float w, float h, String title, String body) {
+        if (hovered == null && mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h) {
+            hovered = new Tip(title, body);
+        }
     }
 
     protected boolean onKeyDown(int keycode) { return false; }
@@ -279,6 +355,7 @@ abstract class BaseScreen extends ScreenAdapter {
     public final void render(float delta) {
         ScreenUtils.clear(Palette.BACKGROUND);
         viewport.apply();
+        viewport.unproject(mouse.set(Gdx.input.getX(), Gdx.input.getY()));
         var camera = viewport.getCamera();
         float shake = shakeOffset();
         camera.position.add(shake, shake * 0.5f, 0);
@@ -286,6 +363,9 @@ abstract class BaseScreen extends ScreenAdapter {
         game.shapes.setProjectionMatrix(camera.combined);
         game.batch.setProjectionMatrix(camera.combined);
         if (overlay == Overlay.NONE) update(delta);
+        nav.sync(enabledFlags(options));
+        overlayNav.sync(enabledFlags(overlayOptions));
+        hovered = null;
         Gdx.gl.glEnable(GL20.GL_BLEND);
         game.batch.begin();
         game.skin.background(game.batch, backgroundName(), W, H);
@@ -293,18 +373,113 @@ abstract class BaseScreen extends ScreenAdapter {
         game.batch.end();
         Gdx.gl.glEnable(GL20.GL_BLEND);
         game.shapes.begin(ShapeRenderer.ShapeType.Filled);
+        chromeShapes(game.shapes);
         drawShapes(game.shapes);
         game.shapes.end();
         game.batch.begin();
+        chrome.flush(game.batch);
+        chromeText();
         drawText();
         game.batch.end();
         drawOverlay();
+        if (hovered != null && overlay == Overlay.NONE && tips.isEmpty()) drawHoverTip();
         drawTip();
         camera.position.sub(shake, shake * 0.5f, 0);
         camera.update();
         game.shapes.setProjectionMatrix(camera.combined);
         game.batch.setProjectionMatrix(camera.combined);
         if (overlay != Overlay.NONE) drawOverlayMenu();
+    }
+
+    private static final float TOP_BAR_Y = 680;
+
+    private void chromeShapes(ShapeRenderer s) {
+        var title = bannerTitle();
+        if (title != null) {
+            glyphs.setText(game.fonts.large, title);
+            chrome.banner(s, W / 2, 640, glyphs.width + 96, 44);
+        }
+        if (topBarInfo() == null) return;
+        s.setColor(Palette.TOPBAR);
+        s.rect(0, TOP_BAR_Y, W, 40);
+        s.setColor(Palette.FRAME);
+        s.rect(0, TOP_BAR_Y - 2, W, 2);
+        s.setColor(Palette.EDGE_DARK);
+        s.rect(0, TOP_BAR_Y - 4, W, 2);
+        var run = game.run();
+        for (int i = 0; i < run.rules().potionCarryLimit(); i++) {
+            chrome.slot(s, 300 + 40 * i, 682, 36, i < run.potions().size());
+        }
+        int g = 0;
+        for (var slot : EquipSlot.values()) {
+            chrome.slot(s, 440 + 40 * g++, 682, 36, run.equipped().get(slot) != null);
+        }
+        for (int i = 0; i < Math.min(6, run.relics().size()); i++) chrome.slot(s, 576 + 40 * i, 682, 36, true);
+    }
+
+    private void chromeText() {
+        var title = bannerTitle();
+        if (title != null) {
+            game.fonts.large.setColor(Palette.PARCHMENT_INK);
+            game.fonts.large.draw(game.batch, title, 0, 640 + 12, W, Align.center, false);
+        }
+        var info = topBarInfo();
+        if (info == null) return;
+        var run = game.run();
+        var body = game.fonts.body;
+        game.sprites.draw(game.batch, SpriteNames.ICON_HP, 12, 692, 1);
+        text(body, Palette.TEXT, t("topbar.hp", shownHp(), shownMaxHp()), 34, 708);
+        game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, 170, 692, 1);
+        text(body, Palette.TEXT, t("topbar.gold", run.gold()), 192, 708);
+        for (int i = 0; i < run.potions().size(); i++) {
+            var type = run.potions().get(i);
+            game.sprites.draw(game.batch, SpriteNames.potion(type), 302 + 40 * i, 684, 2);
+            hover(300 + 40 * i, 682, 36, 36, t("potion." + type), t("potion.desc." + type));
+        }
+        int g = 0;
+        for (var slot : EquipSlot.values()) {
+            var item = run.equipped().get(slot);
+            int x = 440 + 40 * g++;
+            if (item == null) continue;
+            game.sprites.draw(game.batch, SpriteNames.item(item.id()), x + 2, 684, 2);
+            hover(x, 682, 36, 36, t("item." + item.id()), t("item.desc." + item.id()));
+        }
+        int shown = Math.min(6, run.relics().size());
+        for (int i = 0; i < shown; i++) {
+            var relic = run.relics().get(i);
+            game.sprites.draw(game.batch, SpriteNames.item(relic), 578 + 40 * i, 684, 2);
+            hover(576 + 40 * i, 682, 36, 36, t("item." + relic), t("item.desc." + relic));
+        }
+        if (run.relics().size() > shown) {
+            text(game.fonts.small, Palette.TEXT, "+" + (run.relics().size() - shown), 818, 706);
+        }
+        var floor = t("hud.floor", run.floor());
+        glyphs.setText(body, floor);
+        float floorWidth = glyphs.width;
+        body.setColor(Palette.TEXT);
+        body.draw(game.batch, floor, 0, 708, 1268, Align.right, false);
+        if (!info.isEmpty()) {
+            var small = game.fonts.small;
+            small.setColor(Palette.TEXT_DIM);
+            small.draw(game.batch, info, 0, 704, 1268 - (floorWidth + 24), Align.right, false);
+        }
+    }
+
+    private void drawHoverTip() {
+        float w = 340;
+        glyphs.setText(game.fonts.small, hovered.body(), Palette.TEXT, w - 24, Align.left, true);
+        float h = glyphs.height + 54;
+        float x = Chrome.tipX(mouse.x, w);
+        float top = Chrome.tipTop(mouse.y, h);
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        game.shapes.begin(ShapeRenderer.ShapeType.Filled);
+        chrome.panel(game.shapes, x, top - h, w, h);
+        game.shapes.end();
+        game.batch.begin();
+        chrome.flush(game.batch);
+        text(game.fonts.body, Palette.ACTIVE, hovered.title(), x + 12, top - 12);
+        game.fonts.small.draw(game.batch, glyphs, x + 12, top - 40);
+        game.batch.end();
     }
 
     /** Background slot name: the screen class minus "Screen", lowercased (bg_combat, bg_map, ...). */
@@ -314,36 +489,22 @@ abstract class BaseScreen extends ScreenAdapter {
 
     private void drawOverlayMenu() {
         float px = W / 2 - 340;
-        boolean skinned = game.skin.has(UiSkin.PANEL);
+        var title = t(overlay == Overlay.PAUSE ? "pause.title" : "settings.title");
+        glyphs.setText(game.fonts.large, title);
+        float bannerW = glyphs.width + 96;
         Gdx.gl.glEnable(GL20.GL_BLEND);
         game.shapes.begin(ShapeRenderer.ShapeType.Filled);
         game.shapes.setColor(Palette.OVERLAY);
         game.shapes.rect(0, 0, W, H);
-        if (!skinned) {
-            game.shapes.setColor(Palette.BACKGROUND);
-            game.shapes.rect(px, 40, 680, 600);
-            Hud.outline(game.shapes, px, 40, 680, 600, 3, Palette.ACTIVE);
-        }
-        if (!game.skin.has(UiSkin.BUTTON)) {
-            for (var o : overlayOptions) {
-                var b = o.bounds();
-                game.shapes.setColor(Palette.PANEL);
-                game.shapes.rect(b.x, b.y, b.width, b.height);
-                Hud.outline(game.shapes, b.x, b.y, b.width, b.height, 2, Palette.ACTIVE);
-            }
-        }
+        chrome.panel(game.shapes, px, 40, 680, 600);
+        chrome.banner(game.shapes, W / 2, 640, bannerW, 44);
+        listShapes(game.shapes, game.fonts.body, overlayOptions, overlayNav);
         game.shapes.end();
         game.batch.begin();
-        game.skin.draw(game.batch, UiSkin.PANEL, px, 40, 680, 600);
-        for (var o : overlayOptions) {
-            var b = o.bounds();
-            game.skin.draw(game.batch, UiSkin.BUTTON, b.x, b.y, b.width, b.height);
-        }
-        textCentered(game.fonts.title, Palette.TEXT, t(overlay == Overlay.PAUSE ? "pause.title" : "settings.title"), 590);
-        for (int i = 0; i < overlayOptions.size(); i++) {
-            var b = overlayOptions.get(i).bounds();
-            text(game.fonts.body, Palette.TEXT, rowLabel(i) + ". " + overlayOptions.get(i).label(), b.x + 12, b.y + b.height - 9);
-        }
+        chrome.flush(game.batch);
+        game.fonts.large.setColor(Palette.PARCHMENT_INK);
+        game.fonts.large.draw(game.batch, title, 0, 640 + 12, W, Align.center, false);
+        listText(game.fonts.body, overlayOptions, overlayNav);
         textCentered(game.fonts.body, Palette.ACTIVE, overlayMessage, 108);
         textCentered(game.fonts.small, Palette.TEXT_DIM, t(overlay == Overlay.PAUSE ? "pause.help" : "settings.help"), 70);
         game.batch.end();
@@ -357,15 +518,11 @@ abstract class BaseScreen extends ScreenAdapter {
         float h = glyphs.height + 70;
         float y = 40;
         Gdx.gl.glEnable(GL20.GL_BLEND);
-        if (!game.skin.has(UiSkin.PANEL)) {
-            game.shapes.begin(ShapeRenderer.ShapeType.Filled);
-            game.shapes.setColor(Palette.PANEL);
-            game.shapes.rect(x, y, w, h);
-            Hud.outline(game.shapes, x, y, w, h, 3, Palette.ACTIVE);
-            game.shapes.end();
-        }
+        game.shapes.begin(ShapeRenderer.ShapeType.Filled);
+        chrome.panel(game.shapes, x, y, w, h, Palette.ACTIVE);
+        game.shapes.end();
         game.batch.begin();
-        game.skin.draw(game.batch, UiSkin.PANEL, x, y, w, h);
+        chrome.flush(game.batch);
         game.fonts.body.draw(game.batch, glyphs, x + 20, y + h - 20);
         text(game.fonts.small, Palette.TEXT_DIM, t("tip.dismiss"), x + 20, y + 22);
         game.batch.end();
@@ -400,31 +557,61 @@ abstract class BaseScreen extends ScreenAdapter {
     }
 
     protected void drawOptionShapes(ShapeRenderer s) {
-        if (game.skin.has(UiSkin.BUTTON)) return;
-        for (var o : options) {
-            var b = o.bounds();
-            s.setColor(o.enabled() ? Palette.PANEL : Palette.BACKGROUND);
-            s.rect(b.x, b.y, b.width, b.height);
-            Hud.outline(s, b.x, b.y, b.width, b.height, 2, o.enabled() ? Palette.ACTIVE : Palette.BAR_BACK);
+        for (int i = 0; i < options.size(); i++) {
+            var o = options.get(i);
+            var look = !o.enabled() ? Chrome.Look.DISABLED : i == nav.selected() ? Chrome.Look.HOVER : Chrome.Look.NORMAL;
+            chrome.button(s, o.bounds(), look);
         }
     }
 
-    /** Draws the button frames (if skinned) for every option; call at the start of the text pass. */
-    protected void drawOptionSkins() {
-        for (var o : options) {
-            var b = o.bounds();
-            game.skin.draw(game.batch, o.enabled() ? UiSkin.BUTTON : UiSkin.BUTTON_DISABLED, b.x, b.y, b.width, b.height);
-        }
-    }
-
+    /** Option labels with a keycap digit on the right; the frames come from {@link #drawOptionShapes}. */
     protected void drawOptionText() {
-        drawOptionSkins();
         for (int i = 0; i < options.size(); i++) {
             var o = options.get(i);
             var b = o.bounds();
-            var font = game.fonts.body;
-            font.setColor(o.enabled() ? Palette.TEXT : Palette.TEXT_DIM);
-            font.draw(game.batch, (i + 1) + ". " + o.label(), b.x + 12, b.y + b.height - 10);
+            text(game.fonts.body, o.enabled() ? Palette.TEXT : Palette.TEXT_DIM, o.label(), b.x + 16, b.y + (b.height + 16) / 2);
+            if (i < 9) {
+                var small = game.fonts.small;
+                small.setColor(Palette.TEXT_DIM);
+                small.draw(game.batch, Integer.toString(i + 1), b.x, b.y + (b.height + 8) / 2, b.width - 20, Align.right, false);
+            }
+        }
+    }
+
+    /** Plain centered list menu: rows of {@code pitch} px starting below {@code top}. */
+    protected void layoutMenuList(float centerX, float top, float pitch) {
+        for (int i = 0; i < options.size(); i++) {
+            options.get(i).bounds().set(centerX - 280, top - (i + 1) * pitch, 560, pitch);
+        }
+    }
+
+    protected void drawMenuListShapes(ShapeRenderer s, BitmapFont font) {
+        listShapes(s, font, options, nav);
+    }
+
+    protected void drawMenuListText(BitmapFont font) {
+        listText(font, options, nav);
+    }
+
+    private void listShapes(ShapeRenderer s, BitmapFont font, List<Option> list, MenuNav n) {
+        int i = n.selected();
+        if (i < 0 || i >= list.size()) return;
+        var o = list.get(i);
+        var b = o.bounds();
+        glyphs.setText(font, o.label());
+        float cx = b.x + b.width / 2;
+        float cy = b.y + b.height / 2;
+        chrome.arrow(s, cx - glyphs.width / 2 - 28, cy, true, Palette.ACTIVE);
+        chrome.arrow(s, cx + glyphs.width / 2 + 16, cy, false, Palette.ACTIVE);
+    }
+
+    private void listText(BitmapFont font, List<Option> list, MenuNav n) {
+        float size = game.fonts.size(font);
+        for (int i = 0; i < list.size(); i++) {
+            var o = list.get(i);
+            var b = o.bounds();
+            font.setColor(!o.enabled() ? Palette.TEXT_DIM : i == n.selected() ? Palette.ACTIVE : Palette.TEXT);
+            font.draw(game.batch, o.label(), b.x, b.y + (b.height + size) / 2, b.width, Align.center, false);
         }
     }
 
@@ -451,29 +638,30 @@ abstract class BaseScreen extends ScreenAdapter {
         return glyphs.height;
     }
 
-    protected void drawRunHudShapes(ShapeRenderer s, float x, float y) {
-        var run = game.run();
-        Hud.bar(s, x, y, RUN_HUD_W, 24, (float) run.hp() / run.maxHp(), Palette.HP);
+    /** Text centered in a rect with a drop shadow, for labels drawn over bars. Text pass. */
+    protected void barLabel(BitmapFont font, String s, float x, float y, float w, float h) {
+        float size = game.fonts.size(font);
+        float off = font == game.fonts.small ? 1 : 2;
+        float top = y + (h + size) / 2;
+        font.setColor(Palette.EDGE_DARK);
+        font.draw(game.batch, s, x + off, top - off, w, Align.center, false);
+        font.setColor(Palette.TEXT);
+        font.draw(game.batch, s, x, top, w, Align.center, false);
     }
 
-    protected void drawRunHudText(float x, float y) {
-        var run = game.run();
-        var font = game.fonts.body;
-        barDecor(x, y, RUN_HUD_W, 24, SpriteNames.ICON_HP);
-        text(font, Palette.TEXT, t("hud.hp", run.hp(), run.maxHp()), x + 26, y + 20);
-        game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, x, y - 30, 1);
-        text(font, Palette.TEXT, t("hud.gold", run.gold()), x + 22, y - 12);
-        text(font, Palette.TEXT, t("hud.potions", potionList()), x, y - 40);
+    private float messageHeight(String msg) {
+        glyphs.setText(game.fonts.body, msg, Palette.ACTIVE, 968, Align.left, true);
+        return glyphs.height + 32;
     }
 
-    protected String potionList() {
-        var potions = game.run().potions();
-        if (potions.isEmpty()) return t("hud.potions.none");
-        var sb = new StringBuilder();
-        for (int i = 0; i < potions.size(); i++) {
-            if (i > 0) sb.append(", ");
-            sb.append(t("potion." + potions.get(i)));
-        }
-        return sb.toString();
+    /** Framed box for a one-off result message; no-op when blank. Shapes pass. */
+    protected void messageBox(ShapeRenderer s, String msg, float top) {
+        if (msg == null || msg.isBlank()) return;
+        chrome.panel(s, 140, top - messageHeight(msg), 1000, messageHeight(msg));
+    }
+
+    protected void messageText(String msg, float top) {
+        if (msg == null || msg.isBlank()) return;
+        textWrapped(game.fonts.body, Palette.ACTIVE, msg, 156, top - 16, 968);
     }
 }

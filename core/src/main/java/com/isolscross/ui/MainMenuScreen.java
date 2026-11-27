@@ -42,8 +42,8 @@ public final class MainMenuScreen extends BaseScreen {
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        layoutOptions(W / 2 - 220, 450, 440);
-        drawOptionShapes(s);
+        layoutMenuList(W / 2, 430, 48);
+        drawMenuListShapes(s, game.fonts.large);
     }
 
     @Override
@@ -52,13 +52,14 @@ public final class MainMenuScreen extends BaseScreen {
         float lw = logo.getRegionWidth() * LOGO_SCALE;
         game.sprites.draw(game.batch, SpriteNames.LOGO, (W - lw) / 2, H - 40 - logo.getRegionHeight() * LOGO_SCALE,
                 LOGO_SCALE);
-        textCentered(game.fonts.large, Palette.TEXT, t("game.title"), 485);
-        drawOptionText();
+        textCentered(game.fonts.large, Palette.TEXT, t("game.title"), 470);
+        drawMenuListText(game.fonts.large);
         for (var type : ActionType.values()) {
             SlotArt.icon(game.batch, game.sprites, type, previewX(type) + 30, PREVIEW_Y + 15, 16);
         }
         var records = game.records();
         textCentered(game.fonts.body, Palette.TEXT_DIM, t("menu.records", records.bestDepth(), records.bestScore()), 64);
         textCentered(game.fonts.small, Palette.TEXT_DIM, t("menu.palettePreview"), 160);
+        textCentered(game.fonts.small, Palette.TEXT_DIM, t("menu.help"), 24);
     }
 }

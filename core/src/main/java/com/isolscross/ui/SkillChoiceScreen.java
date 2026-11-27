@@ -7,30 +7,38 @@ import com.isolscross.ui.art.SpriteNames;
 
 /** Run start: choose one of the three skills (spec §4.2). */
 public final class SkillChoiceScreen extends BaseScreen {
+    private int shown;
+
     public SkillChoiceScreen(IsolsCross game) {
         super(game);
         for (var skill : SkillId.values()) {
             addOption(t("skill." + skill) + " (" + t("skill.cost", game.itemRules.skillCost(skill)) + ")", true,
                     () -> game.chooseStartingSkill(skill));
         }
+        preselect(0);
+    }
+
+    @Override
+    protected String bannerTitle() {
+        return t("skillChoice.title");
     }
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        layoutOptions(160, 520, 960);
+        layoutOptions(100, 570, 420);
         drawOptionShapes(s);
+        chrome.panel(s, 560, 300, 660, 280);
     }
 
     @Override
     protected void drawText() {
-        text(game.fonts.large, Palette.TEXT, t("skillChoice.title"), 160, H - 60);
-        text(game.fonts.body, Palette.TEXT_DIM, t("skillChoice.prompt"), 160, H - 110);
+        textCentered(game.fonts.small, Palette.TEXT_DIM, t("skillChoice.prompt"), 600);
         drawOptionText();
-        float y = 360;
-        for (var skill : SkillId.values()) {
-            game.sprites.draw(game.batch, SpriteNames.skill(skill), 160, y - 40, 3);
-            textWrapped(game.fonts.body, Palette.TEXT, t("skill.desc." + skill), 230, y - 8, 880);
-            y -= 80;
-        }
+        if (selectedOption() >= 0) shown = selectedOption();
+        var skill = SkillId.values()[shown];
+        game.sprites.draw(game.batch, SpriteNames.skill(skill), 584, 464, 6);
+        text(game.fonts.large, Palette.ACTIVE, t("skill." + skill), 700, 556);
+        textWrapped(game.fonts.body, Palette.TEXT, t("skill.desc." + skill), 700, 516, 500);
+        text(game.fonts.small, Palette.TEXT_DIM, t("skill.cost", game.itemRules.skillCost(skill)), 700, 440);
     }
 }

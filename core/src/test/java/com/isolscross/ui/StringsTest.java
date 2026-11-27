@@ -34,7 +34,7 @@ class StringsTest {
             keys.addAll(List.of("skill." + s, "skill.short." + s, "skill.desc." + s, "tip.skill." + s));
         }
         for (var i : Inscription.values()) keys.add("inscription." + i);
-        for (var p : PotionType.values()) keys.addAll(List.of("potion." + p, "potion.short." + p, "log.potion." + p));
+        for (var p : PotionType.values()) keys.addAll(List.of("potion." + p, "potion.short." + p, "potion.desc." + p, "log.potion." + p));
         for (var n : NodeType.values()) keys.addAll(List.of("node." + n, "tip.node." + n));
         for (var a : ActionType.values()) keys.addAll(List.of("action." + a, "unit." + a, "log." + a));
         for (var e : BrainFreezeRule.Effect.values()) keys.add("log.blasphemy." + e);

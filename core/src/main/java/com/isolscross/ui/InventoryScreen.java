@@ -37,51 +37,59 @@ public final class InventoryScreen extends BaseScreen {
     }
 
     @Override
+    protected String bannerTitle() {
+        return t("inventory.title");
+    }
+
+    @Override
+    protected String topBarInfo() {
+        return t("hud.score", game.run().score().total());
+    }
+
+    @Override
     protected void drawShapes(ShapeRenderer s) {
-        drawRunHudShapes(s, 60, 640);
-        layoutOptions(760, 640, 460);
+        chrome.panel(s, 40, 388, 680, 216);
+        chrome.panel(s, 40, 208, 680, 168);
+        chrome.panel(s, 40, 28, 680, 168);
+        layoutOptions(760, 604, 460);
         drawOptionShapes(s);
     }
 
     @Override
     protected void drawText() {
         var run = game.run();
-        text(game.fonts.large, Palette.TEXT, t("inventory.title"), 60, H - 20);
-        drawRunHudText(60, 640);
-        float y = 540;
-        text(game.fonts.body, Palette.TEXT_DIM, t("inventory.equipped"), 60, y);
-        y -= 30;
+        var body = game.fonts.body;
+        var small = game.fonts.small;
+        text(body, Palette.ACTIVE, t("inventory.equipped"), 56, 592);
+        float top = 568;
         for (var slot : EquipSlot.values()) {
             var item = run.equipped().get(slot);
-            if (item != null) game.sprites.draw(game.batch, SpriteNames.item(item.id()), 60, y - 28, 2);
-            text(game.fonts.small, Palette.TEXT_DIM, t("slot." + slot), 100, y);
+            text(small, Palette.TEXT_DIM, t("slot." + slot), 112, top);
             if (item != null) {
-                text(game.fonts.body, Palette.TEXT, describe(item), 100, y - 14);
-                textWrapped(game.fonts.small, Palette.TEXT_DIM, t("item.desc." + item.id()), 100, y - 36, 600);
+                game.sprites.draw(game.batch, SpriteNames.item(item.id()), 56, top - 48, 3);
+                text(body, Palette.TEXT, describe(item), 112, top - 14);
+                textWrapped(small, Palette.TEXT_DIM, t("item.desc." + item.id()), 112, top - 34, 520);
             } else {
-                text(game.fonts.body, Palette.TEXT_DIM, t("inventory.empty"), 100, y - 14);
+                text(body, Palette.TEXT_DIM, t("inventory.empty"), 112, top - 14);
             }
-            y -= 70;
+            top -= 64;
         }
-        text(game.fonts.body, Palette.TEXT_DIM, t("inventory.relics"), 60, y);
-        y -= 30;
-        if (run.relics().isEmpty()) {
-            text(game.fonts.small, Palette.TEXT_DIM, t("inventory.none"), 60, y);
-            y -= 24;
-        }
+        text(body, Palette.ACTIVE, t("inventory.relics"), 56, 364);
+        top = 346;
+        if (run.relics().isEmpty()) text(small, Palette.TEXT_DIM, t("inventory.none"), 56, top);
         for (var relic : run.relics()) {
-            game.sprites.draw(game.batch, SpriteNames.item(relic), 60, y - 28, 2);
-            text(game.fonts.body, Palette.TEXT, t("item." + relic), 100, y - 4);
-            textWrapped(game.fonts.small, Palette.TEXT_DIM, t("item.desc." + relic), 100, y - 26, 600);
-            y -= 48;
+            game.sprites.draw(game.batch, SpriteNames.item(relic), 56, top - 32, 2);
+            text(body, Palette.TEXT, t("item." + relic), 100, top - 2);
+            textWrapped(small, Palette.TEXT_DIM, t("item.desc." + relic), 100, top - 22, 520);
+            top -= 44;
         }
-        text(game.fonts.body, Palette.TEXT_DIM, t("inventory.skills"), 60, y);
-        y -= 30;
+        text(body, Palette.ACTIVE, t("inventory.skills"), 56, 184);
+        top = 166;
         for (var skill : run.skills()) {
-            game.sprites.draw(game.batch, SpriteNames.skill(skill), 60, y - 28, 2);
-            text(game.fonts.body, Palette.TEXT, t("skill." + skill), 100, y - 4);
-            textWrapped(game.fonts.small, Palette.TEXT_DIM, t("skill.desc." + skill), 100, y - 26, 600);
-            y -= 48;
+            game.sprites.draw(game.batch, SpriteNames.skill(skill), 56, top - 32, 2);
+            text(body, Palette.TEXT, t("skill." + skill), 100, top - 2);
+            textWrapped(small, Palette.TEXT_DIM, t("skill.desc." + skill), 100, top - 22, 520);
+            top -= 44;
         }
         drawOptionText();
     }

@@ -3,6 +3,7 @@ package com.isolscross.ui;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.isolscross.IsolsCross;
 import com.isolscross.items.EquipSlot;
+import com.isolscross.ui.art.SpriteNames;
 
 /** Shrine (Campfire): choose one of Rest, Re-forge, or Pray (spec §4.1). */
 public final class CampfireScreen extends BaseScreen {
@@ -79,18 +80,27 @@ public final class CampfireScreen extends BaseScreen {
     }
 
     @Override
+    protected String bannerTitle() {
+        return t("node.CAMPFIRE");
+    }
+
+    @Override
+    protected String topBarInfo() {
+        return t("hud.score", game.run().score().total());
+    }
+
+    @Override
     protected void drawShapes(ShapeRenderer s) {
-        drawRunHudShapes(s, 80, 600);
-        layoutOptions(80, 470, 760);
+        layoutOptions(W / 2 - 260, 410, 520);
         drawOptionShapes(s);
+        messageBox(s, message, 216);
     }
 
     @Override
     protected void drawText() {
-        text(game.fonts.large, Palette.TEXT, t("node.CAMPFIRE"), 80, H - 30);
-        drawRunHudText(80, 600);
-        text(game.fonts.body, Palette.TEXT_DIM, t("campfire.prompt"), 80, 500);
+        game.sprites.draw(game.batch, SpriteNames.NODE_CAMPFIRE, W / 2 - 64, 470, 8);
+        textCentered(game.fonts.body, Palette.TEXT_DIM, t("campfire.prompt"), 452);
         drawOptionText();
-        textWrapped(game.fonts.body, Palette.ACTIVE, message, 80, 220, 1100);
+        messageText(message, 216);
     }
 }
