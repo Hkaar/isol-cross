@@ -17,7 +17,7 @@ public final class RunEndScreen extends BaseScreen {
     public RunEndScreen(IsolsCross game, BestRecords.Update records) {
         super(game);
         this.records = records;
-        addOption(t("end.newRun"), true, game::newRun);
+        addOption(t("end.newRun"), true, game::showSaveSlots);
         addOption(t("end.menu"), true, game::showMenu);
         preselect(0);
     }

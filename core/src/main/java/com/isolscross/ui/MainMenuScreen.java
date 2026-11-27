@@ -3,10 +3,9 @@ package com.isolscross.ui;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.isolscross.IsolsCross;
-import com.isolscross.puzzle.ActionType;
 import com.isolscross.ui.art.SpriteNames;
 
-/** Title menu: continue or start a run, replay the guided fight, settings, and best records. */
+/** Title menu: pick a saved descent, view best records, replay the guided fight, settings. */
 public final class MainMenuScreen extends BaseScreen {
     private static final int LOGO_SCALE = 5;
 
@@ -22,22 +21,11 @@ public final class MainMenuScreen extends BaseScreen {
 
     public MainMenuScreen(IsolsCross game) {
         super(game);
-        if (game.hasSave()) addOption(t("menu.continue"), true, game::continueRun);
-        addOption(t("menu.newRun"), true, game::newRun);
+        addOption(t("menu.play"), true, game::showSaveSlots);
+        addOption(t("menu.bestRecords"), true, game::showRecords);
         addOption(t("menu.tutorial"), true, game::replayTutorial);
         addOption(t("settings.title"), true, this::openSettings);
         addOption(t("menu.quit"), true, Gdx.app::exit);
-    }
-
-    private static final float PREVIEW_Y = 104;
-
-    private static float previewX(ActionType type) {
-        return W / 2 - 150 + type.ordinal() * 120;
-    }
-
-    @Override
-    protected void drawUnder() {
-        for (var type : ActionType.values()) SlotArt.pattern(game.batch, game.sprites, type, previewX(type), PREVIEW_Y, 60, 30);
     }
 
     @Override
@@ -53,14 +41,6 @@ public final class MainMenuScreen extends BaseScreen {
         game.sprites.draw(game.batch, SpriteNames.LOGO, (W - lw) / 2, H - 40 - logo.getRegionHeight() * LOGO_SCALE,
                 LOGO_SCALE);
         drawMenuListText(game.fonts.large);
-        for (var type : ActionType.values()) {
-            SlotArt.icon(game.batch, game.sprites, type, previewX(type) + 30, PREVIEW_Y + 15, 16);
-        }
-        var level = game.settings.difficulty();
-        var records = game.records(level);
-        textCentered(game.fonts.body, Palette.TEXT_DIM,
-                t("menu.records", t("difficulty." + level), records.bestDepth(), records.bestScore()), 64);
-        textCentered(game.fonts.small, Palette.TEXT_DIM, t("menu.palettePreview"), 160);
         textCentered(game.fonts.small, Palette.TEXT_DIM, t("menu.help"), 24);
     }
 }

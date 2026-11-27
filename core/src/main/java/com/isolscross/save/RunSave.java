@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * The single autosave slot's JSON (spec §4.6). A run saved inside a node stores that node's entry
+ * One autosave slot's JSON (spec §4.6). A run saved inside a node stores that node's entry
  * state, so resuming re-enters it with the same rng and reproduces its grid, stock, or chest roll.
  * The map is stored, not regenerated.
  */

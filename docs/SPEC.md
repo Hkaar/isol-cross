@@ -242,7 +242,7 @@ Stats below are floor-1 values and scale per §4.3. Enemy traits are the MVP's s
 ### 4.6 Between Floors & Saving
 
 - **Carry-over.** HP, gold, potions, equipment, relics, and skills all carry over between floors. Mana resets at the start of every combat as usual. Descending does not heal.
-- **Autosave.** The run autosaves after every resolved node and when a new floor begins. Quitting mid-combat resumes at the start of that combat with the same grid and the same random outcomes, so quitting can't be used to reroll a fight. There is one save slot, deleted when the run ends.
+- **Autosave.** The run autosaves after every resolved node and when a new floor begins. Quitting mid-combat resumes at the start of that combat with the same grid and the same random outcomes, so quitting can't be used to reroll a fight. There are three save slots, one run each; a slot is chosen from the Descents screen when continuing or beginning a run, and can be deleted there. A slot is also deleted automatically when its run ends. A save from the earlier single-slot version becomes slot 1.
 
 ### 4.7 Difficulty Levels
 

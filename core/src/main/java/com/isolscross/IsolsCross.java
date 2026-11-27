@@ -25,9 +25,10 @@ import com.isolscross.run.EncounterLibrary;
 import com.isolscross.run.RunRules;
 import com.isolscross.run.RunState;
 import com.isolscross.save.BestRecords;
+import com.isolscross.save.KeyValueStore;
 import com.isolscross.save.RecordStore;
 import com.isolscross.save.RunSave;
-import com.isolscross.save.SaveStore;
+import com.isolscross.save.SaveSlots;
 import com.isolscross.ui.Audio;
 import com.isolscross.ui.CampfireScreen;
 import com.isolscross.ui.ChestScreen;
@@ -38,7 +39,9 @@ import com.isolscross.ui.InventoryScreen;
 import com.isolscross.ui.MainMenuScreen;
 import com.isolscross.ui.MapScreen;
 import com.isolscross.ui.Palette;
+import com.isolscross.ui.RecordsScreen;
 import com.isolscross.ui.RunEndScreen;
+import com.isolscross.ui.SaveSlotsScreen;
 import com.isolscross.ui.Settings;
 import com.isolscross.ui.ShopScreen;
 import com.isolscross.ui.SkillChoiceScreen;
@@ -49,7 +52,6 @@ import java.util.List;
 
 public class IsolsCross extends Game {
     private static final String ENCOUNTER_DIR = "data/encounters/";
-    private static final String SAVE_KEY = "run";
     private static final String RECORDS_KEY = "records";
 
     public final boolean devBuild;
@@ -70,8 +72,11 @@ public class IsolsCross extends Game {
     private String tutorialEnemy;
     private String tutorialPuzzle;
     private Preferences saves;
+    private SaveSlots saveSlots;
 
     private long seed;
+    /** Slot the live run autosaves to, or 0 when no run is open. */
+    private int activeSlot;
     private RunState run;
     private EncounterLibrary library;
     private boolean tutorialPending;
@@ -101,6 +106,12 @@ public class IsolsCross extends Game {
         settings.applyDisplay(Gdx.graphics);
         audio = new Audio(settings);
         saves = Gdx.app.getPreferences("isols-cross-saves");
+        saveSlots = new SaveSlots(new KeyValueStore() {
+            @Override public String get(String key) { return saves.getString(key, null); }
+            @Override public void put(String key, String value) { saves.putString(key, value).flush(); }
+            @Override public void remove(String key) { saves.remove(key); saves.flush(); }
+        });
+        saveSlots.migrateLegacy();
         balance = GameData.parseBalance(read("data/balance.json"));
         runRules = RunRules.parse(read("data/run.json"));
         itemRules = ItemRules.parse(read("data/items.json"));
@@ -123,19 +134,16 @@ public class IsolsCross extends Game {
      * nothing can be rerolled); a practice fight or a run without its starting skill is just dropped.
      */
     public void quitToMenu() {
-        saveIfActive();
         showMenu();
     }
 
+    /** Back to the title menu. A live run is saved to its slot first, then closed so nothing re-saves it. */
     public void showMenu() {
+        saveIfActive();
+        run = null;
+        activeSlot = 0;
         switchTo(new MainMenuScreen(this));
     }
-
-    private final SaveStore saveStore = new SaveStore() {
-        @Override public String load() { return saves.getString(SAVE_KEY, null); }
-        @Override public void save(String json) { saves.putString(SAVE_KEY, json).flush(); }
-        @Override public void delete() { saves.remove(SAVE_KEY); saves.flush(); }
-    };
 
     /** Best records are kept per difficulty level (spec §4.4). */
     private RecordStore recordStore(DifficultyLevel level) {
@@ -146,8 +154,31 @@ public class IsolsCross extends Game {
         };
     }
 
-    public boolean hasSave() {
-        return saveStore.load() != null;
+    public SaveSlots.Info slotInfo(int slot) {
+        return saveSlots.info(slot);
+    }
+
+    public void deleteSave(int slot) {
+        saveSlots.store(slot).delete();
+    }
+
+    /** Descents screen: pick a slot to continue, start a new run in an empty one, or delete one. */
+    public void showSaveSlots() {
+        switchTo(new SaveSlotsScreen(this));
+    }
+
+    /** An occupied slot continues; an empty (or unreadable, so replaced) one starts a new run in it. */
+    public void openSlot(int slot) {
+        if (slotInfo(slot).status() == SaveSlots.Info.Status.RUN) {
+            continueRun(slot);
+        } else {
+            deleteSave(slot);
+            newRun(slot);
+        }
+    }
+
+    public void showRecords() {
+        switchTo(new RecordsScreen(this));
     }
 
     public void clearRecords() {
@@ -159,11 +190,12 @@ public class IsolsCross extends Game {
     }
 
     private void autosave() {
-        RunSave.save(run, saveStore);
+        RunSave.save(run, saveSlots.store(activeSlot));
     }
 
-    /** New run: choose the difficulty level first (spec §4.7). */
-    public void newRun() {
+    /** New run in {@code slot}: choose the difficulty level first (spec §4.7). */
+    private void newRun(int slot) {
+        activeSlot = slot;
         switchTo(new DifficultyScreen(this));
     }
 
@@ -185,12 +217,13 @@ public class IsolsCross extends Game {
         showMap();
     }
 
-    public void continueRun() {
+    private void continueRun(int slot) {
+        activeSlot = slot;
         try {
-            run = RunSave.load(saveStore, runRules);
+            run = RunSave.load(saveSlots.store(slot), runRules);
         } catch (IllegalArgumentException unreadable) {
             // A save from an older version (or a damaged one) can't be resumed.
-            saveStore.delete();
+            saveSlots.store(slot).delete();
             showMenu();
             return;
         }
@@ -279,7 +312,7 @@ public class IsolsCross extends Game {
     /** Death is final the moment it happens: the save is deleted so quitting can't undo it. */
     public void loseRun() {
         runLost = true;
-        saveStore.delete();
+        saveSlots.store(activeSlot).delete();
     }
 
     public void endRun() {
@@ -292,7 +325,7 @@ public class IsolsCross extends Game {
 
     /** A live run (not a practice fight, not lost, starting skill chosen) is saved; anything else isn't. */
     private void saveIfActive() {
-        if (run != null && !practice && !runLost && !run.skills().isEmpty()) autosave();
+        if (run != null && activeSlot > 0 && !practice && !runLost && !run.skills().isEmpty()) autosave();
     }
 
     /** Window minimized or about to close. */
