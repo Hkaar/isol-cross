@@ -56,6 +56,8 @@ def os = System.properties['os.name'].toLowerCase(Locale.ROOT)
 
 run {
   workingDir = rootProject.file('assets').path
+// Only the run task is a development build (solve-time logging, spec §3.8); the jar never sets this.
+  systemProperty 'isols.dev', 'true'
 // You can uncomment the next line if your IDE claims a build failure even when the app closed properly.
   //setIgnoreExitValue(true)
 // The next two jvmArgs additions help LWJGL3 on JDK 24 and higher.

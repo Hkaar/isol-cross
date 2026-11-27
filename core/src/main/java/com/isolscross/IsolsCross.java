@@ -52,6 +52,7 @@ public class IsolsCross extends Game {
     private static final String SAVE_KEY = "run";
     private static final String RECORDS_KEY = "records";
 
+    public final boolean devBuild;
     public SpriteBatch batch;
     public ShapeRenderer shapes;
     public Fonts fonts;
@@ -77,9 +78,13 @@ public class IsolsCross extends Game {
     private boolean practice;
     private boolean runLost;
 
-    /** @param firstSeed seed for the first new run; each later new run uses the next seed. */
-    public IsolsCross(long firstSeed) {
+    /**
+     * @param firstSeed seed for the first new run; each later new run uses the next seed.
+     * @param devBuild development build: logs solve times (spec §3.8).
+     */
+    public IsolsCross(long firstSeed, boolean devBuild) {
         this.seed = firstSeed;
+        this.devBuild = devBuild;
     }
 
     @Override
