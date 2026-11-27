@@ -13,6 +13,10 @@ public final class Fonts implements Disposable {
     public final BitmapFont body;
     public final BitmapFont large;
     public final BitmapFont title;
+    private final BitmapFont[] fromSmall;
+    private final BitmapFont[] fromBody;
+    private final BitmapFont[] fromLarge;
+    private final BitmapFont[] fromTitle;
 
     public Fonts() {
         var generator = new FreeTypeFontGenerator(Gdx.files.internal("fonts/PressStart2P-Regular.ttf"));
@@ -21,6 +25,10 @@ public final class Fonts implements Disposable {
             body = generate(generator, 16);
             large = generate(generator, 24);
             title = generate(generator, 32);
+            fromSmall = new BitmapFont[] {small};
+            fromBody = new BitmapFont[] {body, small};
+            fromLarge = new BitmapFont[] {large, body, small};
+            fromTitle = new BitmapFont[] {title, large, body, small};
         } finally {
             generator.dispose();
         }
@@ -45,6 +53,15 @@ public final class Fonts implements Disposable {
         if (f == body) return 16;
         if (f == large) return 24;
         if (f == title) return 32;
+        throw new IllegalArgumentException("Not a game font");
+    }
+
+    /** {@code f} and every smaller game font, largest first. Shared array: do not modify. */
+    public BitmapFont[] downFrom(BitmapFont f) {
+        if (f == small) return fromSmall;
+        if (f == body) return fromBody;
+        if (f == large) return fromLarge;
+        if (f == title) return fromTitle;
         throw new IllegalArgumentException("Not a game font");
     }
 

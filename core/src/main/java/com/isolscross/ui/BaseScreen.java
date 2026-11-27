@@ -32,6 +32,8 @@ abstract class BaseScreen extends ScreenAdapter {
 
     protected final IsolsCross game;
     protected final FitViewport viewport = new FitViewport(W, H);
+    protected static final float PAD = 12;
+    private final float[] fitWidths = new float[4];
     protected final GlyphLayout glyphs = new GlyphLayout();
     private final Vector2 touch = new Vector2();
     private final List<Option> options = new ArrayList<>();
@@ -482,8 +484,8 @@ abstract class BaseScreen extends ScreenAdapter {
         game.shapes.end();
         game.batch.begin();
         chrome.flush(game.batch);
-        text(game.fonts.body, Palette.ACTIVE, hovered.title(), x + 12, top - 12);
-        game.fonts.small.draw(game.batch, glyphs, x + 12, top - 40);
+        game.fonts.small.draw(game.batch, glyphs, x + PAD, top - 40);
+        textFit(game.fonts.body, Palette.ACTIVE, hovered.title(), x + PAD, top - 12, w - 2 * PAD, Align.left);
         game.batch.end();
     }
 
@@ -511,7 +513,7 @@ abstract class BaseScreen extends ScreenAdapter {
         game.fonts.large.draw(game.batch, title, 0, 640 + 12, W, Align.center, false);
         listText(game.fonts.body, overlayOptions, overlayNav);
         textCentered(game.fonts.body, Palette.ACTIVE, overlayMessage, 108);
-        textCentered(game.fonts.small, Palette.TEXT_DIM, t(overlay == Overlay.PAUSE ? "pause.help" : "settings.help"), 70);
+        textFit(game.fonts.small, Palette.TEXT_DIM, t(overlay == Overlay.PAUSE ? "pause.help" : "settings.help"), px + PAD, 78, 680 - 2 * PAD, Align.center);
         game.batch.end();
     }
 
@@ -574,7 +576,7 @@ abstract class BaseScreen extends ScreenAdapter {
         for (int i = 0; i < options.size(); i++) {
             var o = options.get(i);
             var b = o.bounds();
-            text(game.fonts.body, o.enabled() ? Palette.TEXT : Palette.TEXT_DIM, o.label(), b.x + 16, b.y + (b.height + 16) / 2);
+            textFit(game.fonts.body, o.enabled() ? Palette.TEXT : Palette.TEXT_DIM, o.label(), b.x + 16, b.y + (b.height + 16) / 2, b.width - 16 - 32, Align.left);
             if (i < 9) {
                 var small = game.fonts.small;
                 small.setColor(Palette.TEXT_DIM);
@@ -586,7 +588,7 @@ abstract class BaseScreen extends ScreenAdapter {
     /** Plain centered list menu: rows of {@code pitch} px starting below {@code top}. */
     protected void layoutMenuList(float centerX, float top, float pitch) {
         for (int i = 0; i < options.size(); i++) {
-            options.get(i).bounds().set(centerX - 280, top - (i + 1) * pitch, 560, pitch);
+            options.get(i).bounds().set(centerX - 320, top - (i + 1) * pitch, 640, pitch);
         }
     }
 
@@ -603,11 +605,13 @@ abstract class BaseScreen extends ScreenAdapter {
         if (i < 0 || i >= list.size()) return;
         var o = list.get(i);
         var b = o.bounds();
-        glyphs.setText(font, o.label());
+        var f = fitFont(o.label(), b.width - 88, font);
+        glyphs.setText(f, o.label());
+        float half = Math.min(glyphs.width, b.width - 88) / 2;
         float cx = b.x + b.width / 2;
         float cy = b.y + b.height / 2;
-        chrome.arrow(s, cx - glyphs.width / 2 - 28, cy, true, Palette.ACTIVE);
-        chrome.arrow(s, cx + glyphs.width / 2 + 16, cy, false, Palette.ACTIVE);
+        chrome.arrow(s, cx - half - 28, cy, true, Palette.ACTIVE);
+        chrome.arrow(s, cx + half + 16, cy, false, Palette.ACTIVE);
     }
 
     private void listText(BitmapFont font, List<Option> list, MenuNav n) {
@@ -615,8 +619,8 @@ abstract class BaseScreen extends ScreenAdapter {
         for (int i = 0; i < list.size(); i++) {
             var o = list.get(i);
             var b = o.bounds();
-            font.setColor(!o.enabled() ? Palette.TEXT_DIM : i == n.selected() ? Palette.ACTIVE : Palette.TEXT);
-            font.draw(game.batch, o.label(), b.x, b.y + (b.height + size) / 2, b.width, Align.center, false);
+            var color = !o.enabled() ? Palette.TEXT_DIM : i == n.selected() ? Palette.ACTIVE : Palette.TEXT;
+            textFit(font, color, o.label(), b.x + 44, b.y + (b.height + size) / 2, b.width - 88, Align.center);
         }
     }
 
@@ -640,6 +644,39 @@ abstract class BaseScreen extends ScreenAdapter {
     protected float textWrapped(BitmapFont font, Color color, String s, float x, float y, float width) {
         glyphs.setText(font, s, color, width, Align.left, true);
         font.draw(game.batch, glyphs, x, y);
+        return glyphs.height;
+    }
+
+    /** The first of {@code preferred} and its smaller fonts whose {@code s} fits {@code maxWidth}; else the smallest. */
+    protected BitmapFont fitFont(String s, float maxWidth, BitmapFont preferred) {
+        var fonts = game.fonts.downFrom(preferred);
+        float last = 0;
+        for (int i = 0; i < fitWidths.length; i++) {
+            if (i < fonts.length) {
+                glyphs.setText(fonts[i], s);
+                last = glyphs.width;
+            }
+            fitWidths[i] = last;
+        }
+        return fonts[Math.min(Fit.firstFitting(fitWidths, maxWidth), fonts.length - 1)];
+    }
+
+    /**
+     * Draws {@code s} in the largest font from {@code preferred} down that fits {@code maxWidth}; if even the
+     * smallest overflows, wraps it. {@code top} is where {@code preferred} would draw. Returns the drawn height.
+     */
+    protected float textFit(BitmapFont preferred, Color color, String s, float x, float top, float maxWidth, int align) {
+        var font = fitFont(s, maxWidth, preferred);
+        float centerY = top - game.fonts.size(preferred) / 2;
+        font.setColor(color);
+        glyphs.setText(font, s);
+        if (glyphs.width <= maxWidth) {
+            float size = game.fonts.size(font);
+            font.draw(game.batch, s, x, centerY + size / 2, maxWidth, align, false);
+            return size;
+        }
+        glyphs.setText(font, s, color, maxWidth, align, true);
+        font.draw(game.batch, glyphs, x, centerY + glyphs.height / 2);
         return glyphs.height;
     }
 
