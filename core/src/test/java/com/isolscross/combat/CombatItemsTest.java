@@ -32,7 +32,7 @@ class CombatItemsTest {
     static final ItemRules ONE_CRIT = CombatManagerTest.withCriticalTiles(CombatManagerTest.shippedItems(), 1);
 
     static EncounterLibrary rings() {
-        return new EncounterLibrary(List.of(Fixtures.ring("r1"), Fixtures.ring("r2"), Fixtures.ring("r3")));
+        return Fixtures.library(Fixtures.ring("r1"), Fixtures.ring("r2"), Fixtures.ring("r3"));
     }
 
     static Foe dummy(int damage, int interval) {

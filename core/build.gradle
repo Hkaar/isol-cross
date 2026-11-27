@@ -10,6 +10,7 @@ dependencies {
   api "com.github.tommyettinger:regexodus:$regExodusVersion"
   api "com.github.tommyettinger:sjInGameConsole:$inGameConsoleVersion"
   api "com.github.tommyettinger:textratypist:$textratypistVersion"
+  implementation "org.xerial:sqlite-jdbc:$sqliteJdbcVersion"
 
   if(enableGraalNative == 'true') {
     implementation "io.github.berstanio:gdx-svmhelper-annotations:$graalHelperVersion"

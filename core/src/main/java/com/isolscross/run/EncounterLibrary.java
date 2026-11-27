@@ -1,34 +1,30 @@
 package com.isolscross.run;
 
+import com.isolscross.puzzle.ContentStore;
 import com.isolscross.puzzle.Encounter;
-import java.util.ArrayList;
+import com.isolscross.puzzle.EncounterValidator;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
-/** Encounter pool for one run; never hands out the same grid twice (spec §4.3). */
+/** Encounter pool for one run, drawn from content.db; never hands out the same grid twice (spec §4.3). */
 public final class EncounterLibrary {
-    private final List<Encounter> all;
+    private final ContentStore store;
     private final Set<String> used;
     private String pinned;
 
     /** A library with its own used-id set, for runs that are never saved. */
-    public EncounterLibrary(List<Encounter> encounters) {
-        this(encounters, new HashSet<>());
+    public EncounterLibrary(ContentStore store) {
+        this(store, new HashSet<>());
     }
 
     /** Records picks in {@code run}, so a save carries them and a resumed run never repeats a grid. */
-    public EncounterLibrary(List<Encounter> encounters, RunState run) {
-        this(encounters, run.usedEncounterIds());
+    public EncounterLibrary(ContentStore store, RunState run) {
+        this(store, run.usedEncounterIds());
     }
 
-    private EncounterLibrary(List<Encounter> encounters, Set<String> used) {
-        this.all = List.copyOf(encounters);
+    private EncounterLibrary(ContentStore store, Set<String> used) {
+        this.store = store;
         this.used = used;
-    }
-
-    public int size() {
-        return all.size();
     }
 
     /**
@@ -44,23 +40,28 @@ public final class EncounterLibrary {
             var id = pinned;
             pinned = null;
             if (!used.contains(id)) {
-                for (var e : all) {
-                    if (e.puzzleId().equals(id)) {
-                        used.add(id);
-                        return e;
-                    }
+                var found = store.encounter(id);
+                if (found.isPresent()) {
+                    used.add(id);
+                    return validated(found.get());
                 }
             }
         }
-        var pool = new ArrayList<Encounter>();
-        for (var e : all) {
-            if (tier.matches(e) && difficulties.contains(e.difficulty()) && !used.contains(e.puzzleId())) pool.add(e);
-        }
+        // The store returns ids sorted, so the same seed draws the same grid on a resumed combat.
+        var pool = store.puzzleIds(difficulties, tier.minSize(), tier.maxSize());
+        pool = pool.stream().filter(id -> !used.contains(id)).toList();
         if (pool.isEmpty()) {
             throw new IllegalStateException("No unused " + tier + " encounters left for tiers " + difficulties);
         }
-        var pick = pool.get(rng.nextInt(pool.size()));
-        used.add(pick.puzzleId());
+        var id = pool.get(rng.nextInt(pool.size()));
+        var pick = validated(store.encounter(id).orElseThrow(() -> new IllegalStateException("Missing encounter " + id)));
+        used.add(id);
         return pick;
+    }
+
+    private static Encounter validated(Encounter e) {
+        var issues = EncounterValidator.validate(e);
+        if (!issues.isEmpty()) throw new IllegalStateException("Invalid encounter " + e.puzzleId() + ": " + issues);
+        return e;
     }
 }

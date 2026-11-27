@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 class EncounterValidatorTest {
     private static Encounter spec() {
-        return EncounterLoader.parse(EncounterLoaderTest.SPEC_JSON);
+        return Fixtures.spec();
     }
 
     private static List<Code> codes(Encounter e) {

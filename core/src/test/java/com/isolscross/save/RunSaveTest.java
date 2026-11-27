@@ -16,7 +16,6 @@ import com.isolscross.map.NodeType;
 import com.isolscross.puzzle.Encounter;
 import com.isolscross.puzzle.Fixtures;
 import com.isolscross.run.DifficultyLevel;
-import com.isolscross.run.EncounterLibrary;
 import com.isolscross.run.GridTier;
 import com.isolscross.run.Reward;
 import com.isolscross.run.RunRules;
@@ -62,7 +61,7 @@ class RunSaveTest {
     static RunState played(long seed) {
         var r = new RunState(seed, rules, 60, DifficultyLevel.NORMAL);
         r.chooseStartingSkill(SkillId.CLUE_REROLL);
-        var library = new EncounterLibrary(grids, r);
+        var library = Fixtures.library(grids, r);
         r.enter(r.choices().get(0));
         library.next(r.rng(), r.difficultyTiers(), GridTier.STANDARD);
         r.recordWordSolved(5);
@@ -179,10 +178,10 @@ class RunSaveTest {
         var r = played(5);
         walkUntilChoice(r, NodeType.COMBAT);
         var json = RunSave.toJson(r);
-        var grid = new EncounterLibrary(grids, r).next(r.rng(), r.difficultyTiers(), GridTier.STANDARD);
+        var grid = Fixtures.library(grids, r).next(r.rng(), r.difficultyTiers(), GridTier.STANDARD);
         var resumed = RunSave.fromJson(json, rules);
         assertFalse(resumed.usedEncounters().contains(grid.puzzleId()));
-        var again = new EncounterLibrary(grids, resumed).next(resumed.rng(), resumed.difficultyTiers(),
+        var again = Fixtures.library(grids, resumed).next(resumed.rng(), resumed.difficultyTiers(),
                 GridTier.STANDARD);
         assertEquals(grid.puzzleId(), again.puzzleId());
         assertEquals(r.snapshot(), resumed.snapshot());

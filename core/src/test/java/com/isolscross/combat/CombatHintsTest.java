@@ -11,12 +11,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.isolscross.combat.CombatEvent.HintFailed;
 import com.isolscross.items.Loadout;
 import com.isolscross.puzzle.ClueBank;
+import com.isolscross.puzzle.Fixtures;
 import com.isolscross.puzzle.PuzzleEngine.Cell;
 import com.isolscross.run.Difficulty;
 import com.isolscross.run.DifficultyLevel;
 import com.isolscross.run.EncounterLibrary;
 import com.isolscross.run.SeededRng;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -48,7 +50,7 @@ class CombatHintsTest {
 
     @Test
     void hintsEscalateAndAreNotMoves() {
-        var bank = ClueBank.parse("{\"AB\": [{\"clue\": \"Alpha start\", \"count\": 2}]}");
+        var bank = Fixtures.bank(Map.of("AB", List.of("Alpha start")));
         var cm = squares(EASY, bank, new ManualClock());
         var ab = slot(cm, "AB");
         cm.puzzle().selectSlot(ab);

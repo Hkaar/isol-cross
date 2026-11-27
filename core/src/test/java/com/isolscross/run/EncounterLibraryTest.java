@@ -3,7 +3,10 @@ package com.isolscross.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.isolscross.puzzle.ClueEntry;
+import com.isolscross.puzzle.ContentDb;
 import com.isolscross.puzzle.Encounter;
 import com.isolscross.puzzle.Fixtures;
 import java.util.HashSet;
@@ -16,7 +19,7 @@ class EncounterLibraryTest {
 
     @Test
     void neverRepeatsAGrid() {
-        var library = new EncounterLibrary(GRIDS);
+        var library = Fixtures.library(GRIDS.toArray(Encounter[]::new));
         var rng = new SeededRng(4);
         var ids = new HashSet<String>();
         for (int i = 0; i < 3; i++) ids.add(library.next(rng, Set.of(1), GridTier.STANDARD).puzzleId());
@@ -26,7 +29,7 @@ class EncounterLibraryTest {
 
     @Test
     void pinnedEncounterComesNextWithoutDrawing() {
-        var library = new EncounterLibrary(GRIDS);
+        var library = Fixtures.library(GRIDS.toArray(Encounter[]::new));
         var rng = new SeededRng(9);
         long before = rng.state();
         library.pinNext("b");
@@ -39,7 +42,7 @@ class EncounterLibraryTest {
 
     @Test
     void unusablePinFallsBackToANormalDraw() {
-        var library = new EncounterLibrary(GRIDS);
+        var library = Fixtures.library(GRIDS.toArray(Encounter[]::new));
         library.pinNext("missing");
         var rng = new SeededRng(1);
         var first = library.next(rng, Set.of(1), GridTier.STANDARD);
@@ -50,13 +53,34 @@ class EncounterLibraryTest {
     @Test
     void runLibraryRecordsUsedIdsInTheRun() throws Exception {
         var run = new RunState(3, RunStateTest.loadRules(), 60, DifficultyLevel.NORMAL);
-        var library = new EncounterLibrary(GRIDS, run);
+        var library = Fixtures.library(GRIDS, run);
         var picked = library.next(run.rng(), run.difficultyTiers(), GridTier.STANDARD).puzzleId();
         assertEquals(Set.of(picked), run.usedEncounters());
         assertEquals(List.of(picked), run.snapshot().usedEncounters());
-        var again = new EncounterLibrary(GRIDS, run);
+        var again = Fixtures.library(GRIDS, run);
         for (int i = 0; i < 2; i++) {
             assertNotEquals(picked, again.next(run.rng(), Set.of(1), GridTier.STANDARD).puzzleId());
         }
+    }
+
+    @Test
+    void tiersFilterBySize() {
+        var small = Fixtures.square("small");
+        var ring = Fixtures.ring("ring");
+        var library = Fixtures.library(small, ring);
+        assertEquals("ring", library.next(new SeededRng(1), Set.of(1), GridTier.BOSS).puzzleId());
+        assertEquals("small", library.next(new SeededRng(1), Set.of(1), GridTier.STANDARD).puzzleId());
+        assertThrows(IllegalStateException.class, () -> library.next(new SeededRng(1), Set.of(1), GridTier.ELITE));
+    }
+
+    @Test
+    void invalidEncounterInTheStoreIsRejectedWhenDrawn() {
+        var good = Fixtures.square("bad");
+        var wrong = new Encounter("bad", 2, 2, 1, good.layout(),
+                List.of(new ClueEntry(9, 0, 0, "AB", "First pair"), good.across().get(1)), good.down());
+        var library = new EncounterLibrary(ContentDb.store(wrong));
+        var ex = assertThrows(IllegalStateException.class,
+                () -> library.next(new SeededRng(1), Set.of(1), GridTier.STANDARD));
+        assertTrue(ex.getMessage().startsWith("Invalid encounter"));
     }
 }

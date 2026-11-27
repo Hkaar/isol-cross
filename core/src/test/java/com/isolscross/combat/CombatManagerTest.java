@@ -47,7 +47,7 @@ class CombatManagerTest {
     static final ItemRules NO_CRITS = withCriticalTiles(shippedItems(), 0);
 
     static EncounterLibrary squares() {
-        return new EncounterLibrary(List.of(Fixtures.square("a"), Fixtures.square("b"), Fixtures.square("c")));
+        return Fixtures.library(Fixtures.square("a"), Fixtures.square("b"), Fixtures.square("c"));
     }
 
     static Difficulty difficulty(DifficultyLevel level) {
@@ -272,7 +272,7 @@ class CombatManagerTest {
 
     @Test
     void chestCursePlacesBurnsOnTheFirstGrid() {
-        var library = new EncounterLibrary(List.of(Fixtures.square("a")));
+        var library = Fixtures.library(Fixtures.square("a"));
         var foe = new Foe("test", EnemyTier.STANDARD, 50, 5, 3, EnemyTraits.NONE, "test", List.of());
         var cm = new CombatManager(setup(3, foe, library, 60, 2));
         assertEquals(2, cm.puzzle().burnCount());

@@ -11,6 +11,7 @@ import com.isolscross.combat.CombatEvent.SkillFailed;
 import com.isolscross.items.Loadout;
 import com.isolscross.items.SkillId;
 import com.isolscross.puzzle.ClueBank;
+import com.isolscross.puzzle.Fixtures;
 import com.isolscross.run.SeededRng;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,10 +69,7 @@ class CombatSkillsTest {
 
     @Test
     void clueRerollSwapsInTheBestNonCrossReferenceAlternate() {
-        var bank = ClueBank.parse("""
-                {"AB": [{"clue": "First  PAIR", "count": 9}, {"clue": "See 3-Down", "count": 5},
-                        {"clue": "Alpha start", "count": 2}, {"clue": "Other", "count": 1}]}
-                """);
+        var bank = Fixtures.bank(Map.of("AB", List.of("First  PAIR", "See 3-Down", "Alpha start", "Other")));
         var cm = fight(1, 50, ALL, bank);
         var ab = slot(cm, "AB");
         cm.puzzle().selectSlot(ab);
@@ -84,7 +82,7 @@ class CombatSkillsTest {
 
     @Test
     void clueRerollWithoutAnAlternateFailsWithoutAMove() {
-        var bank = ClueBank.parse("{\"AB\": [{\"clue\": \"First pair\", \"count\": 3}]}");
+        var bank = Fixtures.bank(Map.of("AB", List.of("First pair")));
         var cm = fight(1, 50, ALL, bank);
         var ab = slot(cm, "AB");
         cm.puzzle().selectSlot(ab);

@@ -1,13 +1,41 @@
 package com.isolscross.puzzle;
 
+import com.isolscross.run.EncounterLibrary;
+import com.isolscross.run.RunState;
 import java.util.List;
+import java.util.Map;
 
 public final class Fixtures {
     private Fixtures() {}
 
     /** The spec §5.2 example (CAT/RUN/EAT across, CAR/TREE/NOT down). */
     public static Encounter spec() {
-        return EncounterLoader.parse(EncounterLoaderTest.SPEC_JSON);
+        String[][] layout = {
+                {"C", "A", "T", "#", "#"},
+                {"A", "#", "R", "U", "N"},
+                {"R", "#", "E", "#", "O"},
+                {"#", "#", "E", "A", "T"},
+                {"#", "#", "#", "#", "#"}};
+        return new Encounter("nyt_1998_04_12_sub01", 5, 5, 1, layout,
+                List.of(new ClueEntry(1, 0, 0, "CAT", "Feline pet"), new ClueEntry(3, 1, 2, "RUN", "Sprint"),
+                        new ClueEntry(5, 3, 2, "EAT", "Have dinner")),
+                List.of(new ClueEntry(1, 0, 0, "CAR", "Automobile"), new ClueEntry(2, 0, 2, "TREE", "Oak or pine"),
+                        new ClueEntry(4, 1, 4, "NOT", "In no way")));
+    }
+
+    /** A library over an in-memory content.db holding {@code grids}. */
+    public static EncounterLibrary library(Encounter... grids) {
+        return new EncounterLibrary(ContentDb.store(grids));
+    }
+
+    /** As {@link #library(Encounter...)}, recording used ids in {@code run}. */
+    public static EncounterLibrary library(List<Encounter> grids, RunState run) {
+        return new EncounterLibrary(ContentDb.store(grids.toArray(Encounter[]::new)), run);
+    }
+
+    /** A clue bank answering from {@code clues}, best clue first. */
+    public static ClueBank bank(Map<String, List<String>> clues) {
+        return new ClueBank(a -> clues.getOrDefault(a, List.of()));
     }
 
     /**

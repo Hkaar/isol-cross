@@ -1,22 +1,18 @@
 package com.isolscross.tools;
 
-import com.badlogic.gdx.utils.SerializationException;
 import com.isolscross.puzzle.ClueEntry;
+import com.isolscross.puzzle.ContentStore;
 import com.isolscross.puzzle.Encounter;
-import com.isolscross.puzzle.EncounterLoader;
 import com.isolscross.puzzle.EncounterValidator;
 import com.isolscross.puzzle.ValidationIssue;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Stream;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -30,13 +26,12 @@ import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 
-/** Developer tool: browse encounter JSON files, render grids and clues, flag validation failures (spec §5.4). */
+/** Developer tool: browse puzzles from content.db, render grids and clues, flag validation failures (spec §5.4). */
 public final class SliceViewer {
-    private record Entry(Path path, Encounter encounter, List<ValidationIssue> issues, String loadError) {
+    private record Entry(String puzzleId, Encounter encounter, List<ValidationIssue> issues, String loadError) {
         String label() {
-            var name = path.getFileName().toString();
-            if (loadError != null) return "ERROR  " + name;
-            return issues.isEmpty() ? "OK  " + name : "FAIL(" + issues.size() + ")  " + name;
+            if (loadError != null) return "ERROR  " + puzzleId;
+            return issues.isEmpty() ? "OK  " + puzzleId : "FAIL(" + issues.size() + ")  " + puzzleId;
         }
     }
 
@@ -46,23 +41,23 @@ public final class SliceViewer {
     private final JList<Entry> list = new JList<>(model);
     private final GridPanel grid = new GridPanel();
     private final JTextArea details = new JTextArea();
-    private Path dir;
+    private Path db;
 
-    private SliceViewer(Path dir) {
-        this.dir = dir;
+    private SliceViewer(Path db) {
+        this.db = db;
     }
 
     public static void main(String[] args) {
-        var dir = args.length > 0 ? Path.of(args[0]) : Path.of("assets/data/encounters");
-        SwingUtilities.invokeLater(() -> new SliceViewer(dir).show());
+        var db = args.length > 0 ? Path.of(args[0]) : Path.of("assets/data/content.db");
+        SwingUtilities.invokeLater(() -> new SliceViewer(db).show());
     }
 
     private void show() {
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setSize(1100, 700);
 
-        var open = new JButton("Open folder\u2026");
-        open.addActionListener(ev -> chooseFolder());
+        var open = new JButton("Open database\u2026");
+        open.addActionListener(ev -> chooseDatabase());
         var top = new JPanel(new FlowLayout(FlowLayout.LEFT));
         top.add(status);
         top.add(open);
@@ -95,46 +90,48 @@ public final class SliceViewer {
         frame.setVisible(true);
     }
 
-    private void chooseFolder() {
-        var chooser = new JFileChooser(Files.isDirectory(dir) ? dir.toFile() : null);
-        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+    private void chooseDatabase() {
+        var chooser = new JFileChooser(db.toAbsolutePath().getParent() == null ? null : db.toAbsolutePath().getParent().toFile());
+        chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
         if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
-            dir = chooser.getSelectedFile().toPath();
+            db = chooser.getSelectedFile().toPath();
             reload();
         }
     }
 
     private void reload() {
         model.clear();
-        var entries = loadAll(dir);
+        List<Entry> entries;
+        try {
+            entries = loadAll(db);
+        } catch (RuntimeException ex) {
+            status.setText(ex.getMessage());
+            showEntry(null);
+            return;
+        }
         entries.forEach(model::addElement);
         if (entries.isEmpty()) {
-            status.setText("No encounter files in " + dir);
+            status.setText("No puzzles in " + db);
             showEntry(null);
             return;
         }
         long valid = entries.stream().filter(e -> e.loadError() == null && e.issues().isEmpty()).count();
-        status.setText(dir + " \u2014 " + valid + "/" + entries.size() + " valid");
+        status.setText(db + " \u2014 " + valid + "/" + entries.size() + " valid");
         list.setSelectedIndex(0);
     }
 
-    private static List<Entry> loadAll(Path dir) {
-        if (!Files.isDirectory(dir)) return List.of();
-        List<Path> files;
-        try (Stream<Path> s = Files.list(dir)) {
-            files = s.filter(p -> p.getFileName().toString().endsWith(".json") && Files.isRegularFile(p))
-                    .sorted(Comparator.comparing(p -> p.getFileName().toString()))
-                    .toList();
-        } catch (IOException ex) {
-            return List.of();
-        }
+    /** Every puzzle in {@code db}; a puzzle that fails to load becomes an error entry. Throws if the db can't be opened. */
+    private static List<Entry> loadAll(Path db) {
+        if (!Files.isRegularFile(db)) return List.of();
         var entries = new ArrayList<Entry>();
-        for (var path : files) {
-            try {
-                var encounter = EncounterLoader.parse(Files.readString(path));
-                entries.add(new Entry(path, encounter, EncounterValidator.validate(encounter), null));
-            } catch (IOException | IllegalArgumentException | SerializationException ex) {
-                entries.add(new Entry(path, null, List.of(), ex.getClass().getSimpleName() + ": " + ex.getMessage()));
+        try (var store = ContentStore.open(db)) {
+            for (var id : store.puzzleIds()) {
+                try {
+                    var encounter = store.encounter(id).orElseThrow();
+                    entries.add(new Entry(id, encounter, EncounterValidator.validate(encounter), null));
+                } catch (RuntimeException ex) {
+                    entries.add(new Entry(id, null, List.of(), ex.getClass().getSimpleName() + ": " + ex.getMessage()));
+                }
             }
         }
         return entries;

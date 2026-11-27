@@ -14,7 +14,6 @@ import com.isolscross.items.SkillId;
 import com.isolscross.puzzle.ClueBank;
 import com.isolscross.puzzle.Fixtures;
 import com.isolscross.puzzle.PuzzleEngine.ActionShares;
-import com.isolscross.run.EncounterLibrary;
 import com.isolscross.run.SeededRng;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,8 +33,8 @@ class BossFightTest {
 
     static CombatManager fight(long seed) {
         var boss = new Foe("boss", EnemyTier.BOSS, 6, 3, 3, EnemyTraits.NONE, "boss", PHASES);
-        var library = new EncounterLibrary(List.of(Fixtures.ring("b1"), Fixtures.ring("b2"), Fixtures.ring("b3"),
-                Fixtures.ring("b4"), Fixtures.square("small")));
+        var library = Fixtures.library(Fixtures.ring("b1"), Fixtures.ring("b2"), Fixtures.ring("b3"),
+                Fixtures.ring("b4"), Fixtures.square("small"));
         var loadout = new Loadout(Map.of(), List.of(), List.of(SkillId.CROSS_SLASH));
         return new CombatManager(new CombatSetup(richBalance(), boss, library, new SeededRng(seed), 60, 0, Set.of(1),
                 loadout, NO_CRITS, ClueBank.EMPTY, CombatManagerTest.NORMAL, new ManualClock()));
