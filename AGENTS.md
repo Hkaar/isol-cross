@@ -76,20 +76,25 @@ These are easy to break accidentally. Changing any of them is a design decision:
 
 **Moves and the enemy counter**
 - Each of these decrements the enemy Action Counter by 1: submitting a word (right **or** wrong), using a skill, drinking a potion.
-- An auto-completed word (every cell filled by solved crossing words) is **not** a move. It fires its action at 50% output.
+- A word whose cells all become locked without being submitted (by solved crossing words, hints, or letter feedback) auto-completes. It is **not** a move and fires at 50% output.
+- Using a hint is **not** a move and costs no mana. Hints escalate per word: easier clue, then the first letter, then one random letter per hint. Charges refresh each combat and each boss phase.
+- Idle assist: after the difficulty's idle time with no word solved, the next hint is free, even at 0 charges. Solving a word or using the free hint resets it.
+- All timers (idle assist, Swift) pause while the game is paused or a menu or tooltip is open.
 - When the counter reaches 0, the enemy acts and the counter resets to that enemy's interval.
 
 **Submitting words**
 - A word is submitted when its last empty cell is filled and the player confirms (Enter).
-- Correct: letters lock and the action fires. Wrong: clear letters not locked by solved crossing words, and roll Brain Freeze events from enemy traits, tiles, and gear (default: nothing happens).
+- Correct: letters lock and the action fires. Wrong: letters in the right position lock (per-letter feedback), the rest clear, and Brain Freeze events roll from enemy traits, tiles, and gear (default: nothing happens).
 
 **Output formula**, applied in this order:
 ```
 output = (word length × base stat + flat bonuses)
          × (2 if the word crosses a Critical Tile, else 1)
          × (1 + 0.25 × solved crossing letters)
+         × (1.25 if Swift, else 1)
          × (0.5 if auto-completed, else 1)
 ```
+Swift applies only on the Pilgrim and Acolyte difficulty levels: the word was solved within 10 s of the previous solve or grid load, and received no hint.
 Flat bonuses (e.g., Thesaurus Blade's +5) are added before any multiplier.
 
 **Action types**
@@ -105,6 +110,7 @@ Flat bonuses (e.g., Thesaurus Blade's +5) are added before any multiplier.
 **Runs**
 - Everything (HP, gold, potions, gear, relics, skills) carries over between floors. Mana resets each combat.
 - Equipment can be swapped any time outside combat.
+- Difficulty (five preset levels) is chosen at run start and locked for the run. Best records are kept per level.
 
 ## Data & Configuration
 
@@ -116,6 +122,8 @@ Flat bonuses (e.g., Thesaurus Blade's +5) are added before any multiplier.
 
 - Route **all** randomness through the run's seeded RNG. Never call `Math.random()` or create unseeded `Random` instances.
 - Resuming an interrupted combat must reproduce the same grid and the same random outcomes, so players can't quit to reroll a fight. Add a test whenever new randomness is introduced.
+- Read time through an injectable clock, never `System.currentTimeMillis()` or `System.nanoTime()` directly, so Swift and idle-assist timing can be tested.
+- Development builds log seconds per word, wrong guesses, and hints used for every solved word (spec §3.8). Keep this logging out of release builds.
 
 ## Puzzle Pipeline Rules
 

@@ -1,6 +1,6 @@
 # Isol's Cross — Product Specification
 
-**Working title:** Isol's Cross (formerly "Crossword RPG") · **Status:** Draft v1.7 · **Genre:** Roguelike dungeon crawler / word-puzzle RPG · **Scope:** Single-player 2D MVP
+**Working title:** Isol's Cross (formerly "Crossword RPG") · **Status:** Draft v1.9 · **Genre:** Roguelike dungeon crawler / word-puzzle RPG · **Scope:** Single-player 2D MVP
 
 ---
 
@@ -26,7 +26,7 @@ Isol's Cross is a single-player roguelike dungeon crawler in which combat is pla
 
 ### 1.4 MVP Success Criteria
 
-1. A standard combat encounter averages 60–120 seconds.
+1. A standard combat encounter averages 60–120 seconds at the default difficulty (Priest, §4.7).
 2. Each floor (6–8 nodes ending in the Floor Boss) takes 15–20 minutes to clear.
 3. The slicer produces zero unsolvable or soft-locked sub-grids. A valid sub-grid means: every word sits fully inside the bounding box, every run of 2+ letters has a clue, no clue references a word outside the slice, and no cell holds more than one letter.
 
@@ -64,12 +64,13 @@ Isol's Cross is a single-player roguelike dungeon crawler in which combat is pla
   - Submitting a word, whether right or wrong.
   - Using an active skill.
   - Drinking a potion.
-- **Submitting a word.** A word is submitted when the player fills its last empty cell and confirms (Enter). Correct words lock their letters and fire their action. Incorrect words clear any letters not locked by an already-solved crossing word.
+- **What doesn't count.** Using a hint (§4.7) and auto-completing a word are never moves.
+- **Submitting a word.** A word is submitted when the player fills its last empty cell and confirms (Enter). Correct words lock their letters and fire their action. On an incorrect word, letters in the right position lock in place (per-letter feedback) and the rest clear, so every guess makes progress.
 - **Brain Freeze (wrong guess).** Besides costing a move with no action, a wrong guess *may* trigger a random event. By default nothing happens; the chance and the event pool come from three sources:
   - **Enemy traits** (e.g., a Taunting enemy heals when you miss).
   - **The tiles the guess touched** (e.g., a wrong guess through a Cursed Tile triggers its curse).
   - **Equipped gear and relics** (e.g., a risk/reward relic that adds events in exchange for higher output).
-- **Auto-completed words.** If every cell of a word is filled by solved crossing words, it completes automatically at reduced output (§9). This does not count as a move.
+- **Auto-completed words.** If every cell of a word becomes locked without the word being submitted (by solved crossing words, hints, or letter feedback), it completes automatically at reduced output (§9). This does not count as a move.
 
 ### 3.3 Word Actions
 
@@ -95,6 +96,7 @@ Every Across and Down slot is assigned one action type when the encounter loads.
 output = (word length × base stat + flat bonuses)
          × (2 if the word passes through a Critical Tile, else 1)
          × (1 + 0.25 × solved crossing letters)
+         × (Swift multiplier, if applicable, §3.8)
          × (auto-complete multiplier, if applicable)
 ```
 
@@ -115,6 +117,17 @@ Flat bonuses from equipment and relics (e.g., Thesaurus Blade's +5) are added be
 
 - **Guided first fight.** The first combat of a player's first run is scripted against a Bone Acolyte (§4.5) on a hand-picked tier-1 grid. Prompts walk through typing and navigation, word colors and actions, the enemy counter, and what a wrong guess costs. It can be skipped, and replayed from the menu.
 - **Tooltips.** The first time the player meets any new element (a node type, hazard tile, relic, skill, or Blasphemy event), a short tooltip explains it. Tooltips can be turned off.
+
+### 3.8 Flow & Anti-Stall
+
+Crossword solving tends to stall: the counter only moves when the player acts, so a stuck player faces a frozen screen with nothing pushing them forward. These systems keep combat moving without adding a punishing timer.
+
+- **Per-letter feedback.** A wrong guess locks the letters that were in the right position and clears the rest (§3.2), so every guess makes progress and trying is better than waiting.
+- **Idle assist.** If the player goes too long without solving a word, the Hint button glows and their next hint is free, even with no charges left. The wait depends on difficulty (§9). Solving a word or using the free hint resets the timer.
+- **Swift bonus (Pilgrim and Acolyte only).** A word solved within 10 seconds of the previous solve (or of the grid loading) gets +25% output. Words that received a hint don't qualify. This rewards flow on the easier levels, where fast solving is realistic. Higher levels have no Swift bonus, so careful thinking is never penalized there and nothing in them depends on real time except idle assist.
+- **Solve-time logging.** Development builds log, for every word, the seconds taken to solve it, wrong guesses, and hints used, so pacing is measured in playtests rather than guessed.
+
+All timers pause while the game is paused or a menu or tooltip is open.
 
 ---
 
@@ -194,7 +207,7 @@ Grid sizes stay fixed per encounter tier, and no grid repeats within a run. The 
 
 ### 4.4 Run End & Score
 
-When the player dies, a run summary shows the deepest floor reached and the run's score with a breakdown. Best depth and best score are saved locally; there are no online leaderboards in the MVP. Scoring values are in §9.
+When the player dies, a run summary shows the difficulty level, the deepest floor reached, and the run's score with a breakdown. Best depth and best score are saved locally for each difficulty level; there are no online leaderboards in the MVP. Scoring values are in §9.
 
 ### 4.5 Enemy Roster (MVP)
 
@@ -230,6 +243,25 @@ Stats below are floor-1 values and scale per §4.3. Enemy traits are the MVP's s
 
 - **Carry-over.** HP, gold, potions, equipment, relics, and skills all carry over between floors. Mana resets at the start of every combat as usual. Descending does not heal.
 - **Autosave.** The run autosaves after every resolved node and when a new floor begins. Quitting mid-combat resumes at the start of that combat with the same grid and the same random outcomes, so quitting can't be used to reroll a fight. There is one save slot, deleted when the run ends.
+
+### 4.7 Difficulty Levels
+
+Crossword solving, not combat, is the main pacing risk: if players stall on clues, nothing else in the game gets a chance to work. Difficulty therefore controls how hard *solving* is. The player picks one of five preset levels when starting a run, and it stays locked for that run. Values are in §9.
+
+- **Clue difficulty.** Shifts which difficulty tiers each floor draws its grids from.
+- **Hints.** Sets how many hint charges the player gets per combat.
+- **Idle assist.** Sets how long a player can go without solving a word before their next hint becomes free (§3.8).
+- **Swift bonus.** Enabled on Pilgrim and Acolyte only (§3.8).
+- **Enemy speed.** Adjusts every enemy's counter interval.
+- **Score.** Multiplies the run's final score, so easier runs still count but score less.
+
+**Hints.** A Hint button in the combat HUD spends one charge on the selected word. Hints cost no mana and are not moves. Each word's hints escalate:
+
+1. **First hint:** shows an alternate, easier clue for the word, drawn from the clue bank (§5.1).
+2. **Second hint:** reveals the word's first letter.
+3. **Third and later:** each reveals one random empty letter.
+
+Revealed letters lock like solved letters. Charges refresh at the start of every combat and every boss phase. Hints are a limited safety net; the Clue Reroll and Reveal Letter skills remain the build-based way to get the same help without a per-combat limit.
 
 ---
 
@@ -333,9 +365,9 @@ Replaces §5.1 before any public release, so that all puzzle content is original
 | Phase | Name | Deliverable |
 | :--- | :--- | :--- |
 | 1 | Data parser | Python pipeline that filters and slices 50 playable 5×5/6×6 puzzles into the encounter schema; clue bank; Swing slice viewer |
-| 2 | Combat sandbox | libGDX crossword UI, color-coded word actions with icons and patterns, one enemy with an Action Counter, HP and mana bars, Brain Freeze, grid exhaustion |
+| 2 | Combat sandbox | libGDX crossword UI, color-coded word actions with icons and patterns, one enemy with an Action Counter, HP and mana bars, Brain Freeze, grid exhaustion, hints, per-letter feedback, idle assist, Swift bonus, and the solve-time log |
 | 3 | Map & events | Floor DAG map with Combat, Elite, Shop, Campfire, and Trapped Chest nodes; Mimic battles; hazard tiles; potions; slicing at all grid sizes with difficulty tiers, and a library of ~200 slices per difficulty tier |
-| 4 | Progression, boss & Infinite Mode | 3 active skills and the starting choice, 6 equipment/relic items with Re-forge, the full enemy roster and 3-phase Floor Boss, the endless floor loop with scaling, the run summary with depth and score, autosave, the tutorial and tooltips, colorblind palettes, and the setting's names and art; completes the MVP |
+| 4 | Progression, boss & Infinite Mode | 3 active skills and the starting choice, 6 equipment/relic items with Re-forge, the full enemy roster and 3-phase Floor Boss, the endless floor loop with scaling, the five difficulty levels, the run summary with depth and score, autosave, the tutorial and tooltips, colorblind palettes, and the setting's names and art; completes the MVP |
 
 ---
 
@@ -357,6 +389,7 @@ Replaces §5.1 before any public release, so that all puzzle content is original
 - **Inscribe pool.** Define the secondary effects Re-forge's Inscribe option can add.
 - **Balance.** All values in §9 are starting points for playtesting.
 - **Difficulty wall.** Enemies grow every floor, but the player grows only through drops and purchases. Where a strong build hits its limit is deliberately left to playtesting; tune the §9 scaling values to place it.
+- **Solving pace.** The target is roughly 15–25 seconds per word at Priest. If playtests miss it, the next levers to add are pre-filled letters at grid start and foothold words, a slicer guarantee of at least two short, common answers per grid (both considered and deferred).
 
 ---
 
@@ -384,6 +417,7 @@ These are first-pass numbers to tune in playtesting. They aim for a standard fig
 | Action-type distribution per grid | ~50% `ATTACK`, ~25% `RECOVER`, ~25% `MANA`; at least one of each |
 | Shield decay | Lose 50% of remaining Shield (rounded down) after each enemy attack |
 | Auto-completed word output | 50% |
+| Swift bonus | Pilgrim and Acolyte only: +25% output for a word solved within 10 s of the previous solve or grid load; hinted words don't qualify |
 | Brain Freeze event chance | 0% by default; set by enemy traits, tiles, and gear |
 | Burn Tile damage | 3 when filled |
 | Locked cell duration | 3 moves |
@@ -437,6 +471,17 @@ These are first-pass numbers to tune in playtesting. They aim for a standard fig
 | Elite or Mimic defeated | 75 |
 | Floor Boss defeated | 500 |
 | Depth multiplier | Points earned on floor N are multiplied by N |
+| Difficulty multiplier | The run's final score is multiplied by its level's multiplier (below) |
+
+**Difficulty levels**
+
+| Level | Clue tiers | Hints per combat | Idle assist after | Swift bonus | Enemy counter | Score multiplier |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 · Pilgrim | Tier 1 only, every floor | 5 | 10 s | On | +1 | ×0.5 |
+| 2 · Acolyte | Tiers 1–2, every floor | 3 | 15 s | On | +1 | ×0.75 |
+| 3 · Priest (default) | Normal floor scaling | 2 | 25 s | Off | Normal | ×1 |
+| 4 · Inquisitor | Floor scaling shifted one floor ahead | 1 | 40 s | Off | Normal | ×1.25 |
+| 5 · Saint | Floor scaling shifted two floors ahead | 0 | Off | Off | −1 (minimum 2) | ×1.5 |
 
 **Items, skills & grid modifiers** (filled in during Phase 4 where §4.2 left values open; revise freely)
 

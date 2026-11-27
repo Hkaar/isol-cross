@@ -37,7 +37,9 @@ Puzzle data is not in the repo. `assets/data/encounters/` and `assets/data/clue_
 ## How to play
 
 - Click a cell or use the arrow keys to move. Type letters; Backspace erases. Tab or Space toggles Across/Down. Enter submits a filled word.
-- Every submit (right or wrong), skill use, and potion drink counts down the enemy's action counter; at 0 the enemy acts. A wrong answer clears the word's letters that aren't locked by solved crossing words.
+- Every submit (right or wrong), skill use, and potion drink counts down the enemy's action counter; at 0 the enemy acts. A wrong answer keeps its letters that were in the right position and clears the rest.
+- A new run starts by picking one of five difficulty levels (Pilgrim to Saint); it sets clue difficulty, hints per fight, idle assist, the Swift bonus, enemy speed, and a score multiplier. Best records are kept per level.
+- The Hint button (candle) costs no move: an easier clue first, then the first letter, then one letter per hint. After a while without solving a word, the next hint is free.
 - In menus, number keys `1`–`9`, `0`, and `-` pick rows. Esc opens the pause menu or closes overlays.
 - The first fight is a skippable guided tutorial, replayable from the main menu. Settings include volume controls and colorblind palettes (protanopia, deuteranopia, tritanopia).
 
@@ -47,7 +49,7 @@ Full rules are in [`docs/SPEC.md`](docs/SPEC.md).
 
 | Command | What it does |
 |:---|:---|
-| `./gradlew lwjgl3:run` | Run the game (working directory `assets/`) |
+| `./gradlew lwjgl3:run` | Run the game (working directory `assets/`). A development build: logs `SolveTime` lines (seconds, wrong guesses, hints per word) |
 | `./gradlew test` | Run all Java tests |
 | `./gradlew lwjgl3:jar` | Build a runnable jar into `lwjgl3/build/libs/` (`jarLinux`, `jarMac`, `jarWin` build platform-trimmed variants) |
 | `./gradlew tools:run` | Swing slice viewer for reviewing generated encounters (optional `--args=<encounter dir>`) |
