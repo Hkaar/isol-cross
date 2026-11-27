@@ -42,13 +42,18 @@ public final class CombatScreen extends BaseScreen {
     private static final float GRID_X = 32;
     private static final float GRID_Y = 150;
     private static final float GRID_W = 560;
-    private static final float GRID_H = 520;
+    private static final float GRID_H = 500;
     private static final float RIGHT_X = 624;
     private static final float RIGHT_W = 624;
+    private static final float PANEL_X = RIGHT_X - 8;
+    private static final float PANEL_W = RIGHT_W + 16;
+    private static final float IN_X = PANEL_X + PAD;
+    private static final float IN_W = PANEL_W - 2 * PAD;
+    private static final float CLUE_TEXT_W = IN_W - 4 - 34;
     private static final float ENEMY_X = RIGHT_X + 144;
     private static final float ENEMY_W = RIGHT_W - 144;
-    private static final float CLUES_TOP = 560;
-    private static final float CLUES_BOTTOM = 262;
+    private static final float CLUES_TOP = 556;
+    private static final float CLUES_BOTTOM = 278;
     private static final int LOG_LINES = 7;
     private static final float FLASH_SECONDS = 0.6f;
     private static final float BUTTON_W = 150;
@@ -98,8 +103,13 @@ public final class CombatScreen extends BaseScreen {
     }
 
     private BitmapFont clueFont;
+    private final List<ClueTier> clueTiers;
 
-    private record ClueRow(Slot slot, String text, BitmapFont font, Rectangle bounds) {}
+    private record ClueRow(Slot slot, String text, BitmapFont font, Rectangle bounds, float textInset, float iconInset) {}
+
+    /** One clue-list layout attempt; {@code gap} and {@code textInset} apply to rows in {@code font}. */
+    private record ClueTier(BitmapFont font, BitmapFont activeFont, boolean compactSolved, float minRow, float gap,
+                            float textInset, float iconInset) {}
 
     /** A potion, skill, or hint button; {@code sprite} is its icon. */
     private record Action(String sprite, String label) {}
@@ -110,6 +120,14 @@ public final class CombatScreen extends BaseScreen {
      */
     public CombatScreen(IsolsCross game, Foe foe, boolean tutorial, boolean practice) {
         super(game);
+        var body = game.fonts.body;
+        var small = game.fonts.small;
+        clueTiers = List.of(
+                new ClueTier(body, body, false, 16, 10, 6, 12),
+                new ClueTier(body, body, true, 16, 10, 6, 12),
+                new ClueTier(small, body, true, 16, 6, 8, 12),
+                new ClueTier(small, small, true, 16, 6, 8, 12),
+                new ClueTier(small, small, true, 12, 4, 3, 8));
         this.foe = foe;
         this.practice = practice;
         var run = game.run();
@@ -490,9 +508,9 @@ public final class CombatScreen extends BaseScreen {
     protected boolean onTouch(float x, float y) {
         if (combat.outcome() != Outcome.ONGOING) return false;
         var p = combat.puzzle();
-        float cell = cellSize(p);
-        float left = gridLeft(p, cell);
-        float top = gridTop(p, cell);
+        float cell = cellSize(p.rows(), p.cols());
+        float left = gridLeft(p.cols(), cell);
+        float top = gridTop(p.rows(), cell);
         int c = (int) Math.floor((x - left) / cell);
         int r = (int) Math.floor((top - y) / cell);
         if (x >= left && y <= top && r < p.rows() && c < p.cols()) {
@@ -508,16 +526,16 @@ public final class CombatScreen extends BaseScreen {
         return false;
     }
 
-    private static float cellSize(PuzzleEngine p) {
-        return Math.min(88, Math.min(GRID_W / p.cols(), GRID_H / p.rows()));
+    static float cellSize(int rows, int cols) {
+        return (float) Math.floor(Math.min(88, Math.min(GRID_W / cols, GRID_H / rows)));
     }
 
-    private static float gridLeft(PuzzleEngine p, float cell) {
-        return GRID_X + (GRID_W - p.cols() * cell) / 2;
+    static float gridLeft(int cols, float cell) {
+        return GRID_X + (float) Math.floor((GRID_W - cols * cell) / 2);
     }
 
-    private static float gridTop(PuzzleEngine p, float cell) {
-        return GRID_Y + GRID_H - (GRID_H - p.rows() * cell) / 2;
+    static float gridTop(int rows, float cell) {
+        return GRID_Y + GRID_H - (float) Math.floor((GRID_H - rows * cell) / 2);
     }
 
     @Override
@@ -541,57 +559,56 @@ public final class CombatScreen extends BaseScreen {
     }
 
     /**
-     * Measures clue rows, trying layouts until one fits: all at 16 px; then solved clues shrunk to one line;
-     * then the list at 8 px with the selected clue kept at 16 px; then everything at 8 px.
+     * Measures clue rows, trying {@link #clueTiers} until one fits: all at 16 px; then solved clues shrunk to one
+     * line; then the list at 8 px with the selected clue kept at 16 px; then everything at 8 px; then the same
+     * with tighter rows. The last tier's layout stays if even it overflows.
      */
     private void layoutClues() {
-        var body = game.fonts.body;
-        var small = game.fonts.small;
-        if (!layoutClues(body, body, false) && !layoutClues(body, body, true) && !layoutClues(small, body, true)) {
-            layoutClues(small, small, true);
+        for (var tier : clueTiers) {
+            if (layoutClues(tier)) return;
         }
     }
 
-    /** Lays out every clue row (the selected one in {@code activeFont}); false if they overflow the panel. */
-    private boolean layoutClues(BitmapFont font, BitmapFont activeFont, boolean compactSolved) {
+    /** Lays out every clue row (the selected one in the tier's active font); false if they overflow the panel. */
+    private boolean layoutClues(ClueTier tier) {
         clueRows.clear();
-        clueFont = font;
+        clueFont = tier.font();
         var p = combat.puzzle();
         var active = p.activeSlot();
         float y = CLUES_TOP;
         for (var dir : Direction.values()) {
             y -= 8;
             headerY[dir.ordinal()] = y;
-            y -= font.getLineHeight() + gap(font);
+            y -= tier.font().getLineHeight() + tier.gap();
             for (var slot : p.slots()) {
                 if (slot.direction() != dir) continue;
                 String text;
-                if (p.isSolved(slot) && compactSolved) {
+                if (p.isSolved(slot) && tier.compactSolved()) {
                     text = slot.number() + ". " + slot.answer() + " " + t("clues.solved");
                 } else {
                     text = slot.number() + ". " + p.clueOf(slot) + " (" + slot.length() + ")";
                     if (p.isSolved(slot)) text += " " + t("clues.solved");
                 }
-                var rowFont = slot.equals(active) ? activeFont : font;
-                glyphs.setText(rowFont, text, Palette.TEXT, RIGHT_W - 44, Align.left, true);
-                float h = Math.max(glyphs.height, 16) + gap(rowFont);
-                clueRows.add(new ClueRow(slot, text, rowFont, new Rectangle(RIGHT_X, y - h, RIGHT_W, h)));
+                var rowFont = slot.equals(active) ? tier.activeFont() : tier.font();
+                boolean bodyRow = rowFont == game.fonts.body;
+                float gap = bodyRow ? 10 : tier.gap();
+                float inset = bodyRow ? 6 : tier.textInset();
+                glyphs.setText(rowFont, text, Palette.TEXT, CLUE_TEXT_W, Align.left, true);
+                float h = Math.max(glyphs.height, tier.minRow()) + gap;
+                clueRows.add(new ClueRow(slot, text, rowFont, new Rectangle(IN_X, y - h, IN_W, h), inset,
+                        tier.iconInset()));
                 y -= h + 2;
             }
         }
         return y >= CLUES_BOTTOM;
     }
 
-    private float gap(BitmapFont font) {
-        return font == game.fonts.body ? 10 : 6;
-    }
-
     @Override
     protected void drawUnder() {
         var p = combat.puzzle();
-        float cell = cellSize(p);
-        float left = gridLeft(p, cell);
-        float top = gridTop(p, cell);
+        float cell = cellSize(p.rows(), p.cols());
+        float left = gridLeft(p.cols(), cell);
+        float top = gridTop(p.rows(), cell);
         game.skin.draw(game.batch, UiSkin.GRID_FRAME, left - 10, top - p.rows() * cell - 10, p.cols() * cell + 20,
                 p.rows() * cell + 20);
         for (int r = 0; r < p.rows(); r++) {
@@ -620,9 +637,9 @@ public final class CombatScreen extends BaseScreen {
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        chrome.panel(s, RIGHT_X - 8, 268, RIGHT_W + 16, 298);
-        chrome.panel(s, RIGHT_X - 8, 218, RIGHT_W + 16, 46);
-        if (tutorial == null) chrome.panel(s, RIGHT_X - 8, 66, RIGHT_W + 16, 148);
+        chrome.panel(s, PANEL_X, 268, PANEL_W, 298);
+        chrome.panel(s, PANEL_X, 218, PANEL_W, 46);
+        if (tutorial == null) chrome.panel(s, PANEL_X, 66, PANEL_W, 148);
         drawGrid(s);
         drawBars(s);
         drawClueShapes(s);
@@ -638,9 +655,9 @@ public final class CombatScreen extends BaseScreen {
 
     private void drawGrid(ShapeRenderer s) {
         var p = combat.puzzle();
-        float cell = cellSize(p);
-        float left = gridLeft(p, cell);
-        float top = gridTop(p, cell);
+        float cell = cellSize(p.rows(), p.cols());
+        float left = gridLeft(p.cols(), cell);
+        float top = gridTop(p.rows(), cell);
         if (!game.skin.has(UiSkin.GRID_FRAME)) {
             // Frame drawn as four strips so the cell patterns underneath stay visible.
             Hud.outline(s, left - 6, top - p.rows() * cell - 6, p.cols() * cell + 12, p.rows() * cell + 12, 6,
@@ -675,9 +692,9 @@ public final class CombatScreen extends BaseScreen {
     /** Word-type badges on each word's first cell (across top-right, down bottom-right). Text pass. */
     private void drawGridIcons() {
         var p = combat.puzzle();
-        float cell = cellSize(p);
-        float left = gridLeft(p, cell);
-        float top = gridTop(p, cell);
+        float cell = cellSize(p.rows(), p.cols());
+        float left = gridLeft(p.cols(), cell);
+        float top = gridTop(p.rows(), cell);
         for (var slot : p.slots()) {
             float x = left + slot.col() * cell;
             float y = top - (slot.row() + 1) * cell;
@@ -750,7 +767,7 @@ public final class CombatScreen extends BaseScreen {
         barDecor(ENEMY_X, 568, ENEMY_W, 24, null);
         for (var row : clueRows) {
             var r = row.bounds();
-            SlotArt.icon(game.batch, game.sprites, row.slot().type(), r.x + 20, r.y + r.height - 12, 16);
+            SlotArt.icon(game.batch, game.sprites, row.slot().type(), r.x + 16, r.y + r.height - row.iconInset(), 16);
         }
         if (active != null && combat.outcome() == Outcome.ONGOING) {
             SlotArt.icon(game.batch, game.sprites, active.type(), RIGHT_X + 12, 241, 16);
@@ -763,10 +780,10 @@ public final class CombatScreen extends BaseScreen {
 
     private void drawGridText() {
         var p = combat.puzzle();
-        float cell = cellSize(p);
-        float left = gridLeft(p, cell);
-        float top = gridTop(p, cell);
-        var letterFont = cell >= 64 ? game.fonts.title : game.fonts.large;
+        float cell = cellSize(p.rows(), p.cols());
+        float left = gridLeft(p.cols(), cell);
+        float top = gridTop(p.rows(), cell);
+        var letterFont = cell >= 60 ? game.fonts.title : game.fonts.large;
         int markScale = cell >= 64 ? 2 : 1;
         for (int r = 0; r < p.rows(); r++) {
             for (int c = 0; c < p.cols(); c++) {
@@ -805,7 +822,7 @@ public final class CombatScreen extends BaseScreen {
         if (enemyFlash > 0) game.batch.setColor(1f, 0.35f, 0.35f, 1f);
         game.sprites.draw(game.batch, portrait, RIGHT_X, 572, 3);
         game.batch.setColor(Color.WHITE);
-        text(game.fonts.large, Palette.TEXT, enemyName(), ENEMY_X, 664);
+        textFit(game.fonts.large, Palette.TEXT, enemyName(), ENEMY_X, 664, ENEMY_W, Align.left);
         var trait = foe.isBoss() ? t("hud.trial", combat.phase(), combat.phaseCount()) + " - " + traitText() : traitText();
         textWrapped(game.fonts.small, Palette.TEXT_DIM, trait, ENEMY_X, 634, ENEMY_W);
         SlotArt.icon(game.batch, game.sprites, ActionType.ATTACK, ENEMY_X + 8, 602, 16);
@@ -830,8 +847,9 @@ public final class CombatScreen extends BaseScreen {
         float y = 196;
         boolean first = true;
         for (var line : log) {
-            text(game.fonts.small, first ? Palette.TEXT : Palette.TEXT_DIM, line, RIGHT_X, y);
-            y -= 18;
+            if (y - 8 < 66 + PAD) break;
+            float h = textWrapped(game.fonts.small, first ? Palette.TEXT : Palette.TEXT_DIM, line, IN_X, y, IN_W);
+            y -= Math.max(18, h + 7);
             first = false;
         }
     }
@@ -867,7 +885,7 @@ public final class CombatScreen extends BaseScreen {
             text = t("preview", label(slot), t("action." + slot.type()), combat.preview(slot), t("unit." + slot.type()));
             if (p.crossesCritical(slot)) text += " " + t("preview.critical");
         }
-        text(game.fonts.body, Palette.TEXT, text, RIGHT_X + 30, 257);
+        textFit(game.fonts.body, Palette.TEXT, text, RIGHT_X + 30, 257, IN_X + IN_W - (RIGHT_X + 30), Align.left);
         int crossings = p.solvedCells(slot);
         String detail = !p.isSolved(slot) && crossings > 0
                 ? t("preview.crossings", crossings)
@@ -876,13 +894,13 @@ public final class CombatScreen extends BaseScreen {
     }
 
     private void drawClueText() {
-        text(clueFont, Palette.TEXT_DIM, t("clues.across"), RIGHT_X, headerY[Direction.ACROSS.ordinal()]);
-        text(clueFont, Palette.TEXT_DIM, t("clues.down"), RIGHT_X, headerY[Direction.DOWN.ordinal()]);
+        text(clueFont, Palette.TEXT_DIM, t("clues.across"), IN_X, headerY[Direction.ACROSS.ordinal()]);
+        text(clueFont, Palette.TEXT_DIM, t("clues.down"), IN_X, headerY[Direction.DOWN.ordinal()]);
         for (var row : clueRows) {
             var b = row.bounds();
             var color = combat.puzzle().isSolved(row.slot()) ? Palette.TEXT_DIM : Palette.TEXT;
-            glyphs.setText(row.font(), row.text(), color, RIGHT_W - 44, Align.left, true);
-            row.font().draw(game.batch, glyphs, RIGHT_X + 38, b.y + b.height - (row.font() == game.fonts.body ? 6 : 8));
+            glyphs.setText(row.font(), row.text(), color, CLUE_TEXT_W, Align.left, true);
+            row.font().draw(game.batch, glyphs, b.x + 34, b.y + b.height - row.textInset());
         }
     }
 
@@ -919,9 +937,9 @@ public final class CombatScreen extends BaseScreen {
 
     private void drawTutorialPrompt() {
         var s = game.shapes;
-        float x = RIGHT_X;
-        float w = RIGHT_W;
-        glyphs.setText(game.fonts.body, t("tutorial." + tutorial.step), Palette.TEXT, w - 32, Align.left, true);
+        float x = PANEL_X;
+        float w = PANEL_W;
+        glyphs.setText(game.fonts.body, t("tutorial." + tutorial.step), Palette.TEXT, w - 2 * PAD, Align.left, true);
         float h = glyphs.height + 56;
         float y = 210 - h;
         Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -930,8 +948,8 @@ public final class CombatScreen extends BaseScreen {
         s.end();
         game.batch.begin();
         chrome.flush(game.batch);
-        game.fonts.body.draw(game.batch, glyphs, x + 16, y + h - 16);
-        text(game.fonts.small, Palette.TEXT_DIM, t("tutorial.skip"), x + 16, y + 18);
+        game.fonts.body.draw(game.batch, glyphs, x + PAD, y + h - 16);
+        text(game.fonts.small, Palette.TEXT_DIM, t("tutorial.skip"), x + PAD, y + 18);
         game.batch.end();
     }
 
