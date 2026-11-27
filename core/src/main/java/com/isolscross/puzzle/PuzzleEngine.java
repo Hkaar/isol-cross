@@ -18,10 +18,11 @@ public final class PuzzleEngine {
 
     /**
      * Result of {@link #submit()}. Burn tiles in the submitted word fire ({@code burnsTriggered}) unless a
-     * correct RECOVER word neutralizes them ({@code burnsNeutralized}).
+     * correct RECOVER word neutralizes them ({@code burnsNeutralized}). A wrong word locks
+     * {@code lettersLocked} right-position letters and may still auto-complete crossing words.
      */
     public record Submission(Slot slot, boolean correct, List<Completion> completions, int burnsTriggered,
-                             int burnsNeutralized) {}
+                             int burnsNeutralized, int lettersLocked) {}
 
     public record Cell(int row, int col) {}
 
@@ -37,6 +38,8 @@ public final class PuzzleEngine {
     private final boolean[][] critical;
     private final boolean[] solved;
     private final String[] clueOverrides;
+    private final int[] hintsUsed;
+    private final int[] wrongGuesses;
     private int cursorRow;
     private int cursorCol;
     private Direction direction;
@@ -59,6 +62,8 @@ public final class PuzzleEngine {
         slots = List.copyOf(list);
         solved = new boolean[slots.size()];
         clueOverrides = new String[slots.size()];
+        hintsUsed = new int[slots.size()];
+        wrongGuesses = new int[slots.size()];
         for (var s : slots) {
             var map = s.direction() == Direction.ACROSS ? acrossSlot : downSlot;
             for (int i = 0; i < s.length(); i++) map[s.cellRow(i)][s.cellCol(i)] = s.index();
@@ -167,12 +172,13 @@ public final class PuzzleEngine {
         return true;
     }
 
-    private boolean fixed(int r, int c) {
+    /** A letter that can no longer change: solved by a word, or revealed (reveals, hints, letter feedback). */
+    public boolean isFixed(int r, int c) {
         return solvedCell[r][c] || revealed[r][c];
     }
 
     private boolean writable(int r, int c) {
-        return !fixed(r, c) && lockMoves[r][c] == 0;
+        return !isFixed(r, c) && lockMoves[r][c] == 0;
     }
 
     /** Click on a cell: select it; clicking the cursor cell again toggles direction. */
@@ -221,7 +227,7 @@ public final class PuzzleEngine {
         char ch = Character.toUpperCase(letter);
         if (ch < 'A' || ch > 'Z') return;
         if (!writable(cursorRow, cursorCol)) {
-            if (fixed(cursorRow, cursorCol) && entries[cursorRow][cursorCol] == ch) {
+            if (isFixed(cursorRow, cursorCol) && entries[cursorRow][cursorCol] == ch) {
                 step(1);
                 return;
             }
@@ -271,7 +277,8 @@ public final class PuzzleEngine {
 
     /**
      * Submits the active word. Correct: solve its letters, then auto-complete every unsolved word whose
-     * cells are now all solved. Wrong: clear its letters that are not fixed by solved words or reveals.
+     * cells are now all fixed. Wrong: letters in the right position lock in place (per-letter feedback,
+     * spec §3.2), the rest clear, and any crossing word those locks complete auto-completes.
      */
     public Submission submit() {
         if (!canSubmit()) throw new IllegalStateException("Active word is not ready to submit");
@@ -285,24 +292,78 @@ public final class PuzzleEngine {
             if (burn[r][c]) burns++;
         }
         if (!correct) {
+            wrongGuesses[s.index()]++;
+            int locked = 0;
             for (int i = 0; i < s.length(); i++) {
-                if (!fixed(s.cellRow(i), s.cellCol(i))) entries[s.cellRow(i)][s.cellCol(i)] = 0;
+                int r = s.cellRow(i);
+                int c = s.cellCol(i);
+                if (isFixed(r, c)) continue;
+                if (entries[r][c] == s.answer().charAt(i)) {
+                    revealed[r][c] = true;
+                    locked++;
+                } else {
+                    entries[r][c] = 0;
+                }
             }
+            var completions = completeFixedWords();
             selectSlot(s);
-            return new Submission(s, false, List.of(), burns, 0);
+            return new Submission(s, false, completions, burns, 0, locked);
         }
         var completions = new ArrayList<Completion>();
         completions.add(new Completion(s, solvedCells(s), false));
         solve(s);
-        for (var other : slots) {
-            if (!solved[other.index()] && solvedCells(other) == other.length()) {
-                completions.add(new Completion(other, other.length(), true));
-                solved[other.index()] = true;
-            }
-        }
+        completions.addAll(completeFixedWords());
         moveToNextUnsolved(s);
         boolean neutralize = s.type() == ActionType.RECOVER;
-        return new Submission(s, true, List.copyOf(completions), neutralize ? 0 : burns, neutralize ? burns : 0);
+        return new Submission(s, true, List.copyOf(completions), neutralize ? 0 : burns, neutralize ? burns : 0, 0);
+    }
+
+    /**
+     * Auto-completes every unsolved word whose cells are all fixed (by solved crossings, reveals, hints, or
+     * letter feedback) without being submitted (spec §3.2). {@code crossings} counts the cells solved by
+     * other words before this one completed.
+     */
+    public List<Completion> completeFixedWords() {
+        var out = new ArrayList<Completion>();
+        for (var s : slots) {
+            if (solved[s.index()] || !allFixed(s)) continue;
+            out.add(new Completion(s, solvedCells(s), true));
+            solve(s);
+        }
+        var active = activeSlot();
+        if (!out.isEmpty() && active != null && solved[active.index()]) moveToNextUnsolved(active);
+        return List.copyOf(out);
+    }
+
+    private boolean allFixed(Slot s) {
+        for (int i = 0; i < s.length(); i++) if (!isFixed(s.cellRow(i), s.cellCol(i))) return false;
+        return true;
+    }
+
+    /** Cells a hint may reveal in {@code s}: unfixed and not Locked, preferring the empty ones. */
+    public List<Cell> hintCells(Slot s) {
+        var open = new ArrayList<Cell>();
+        var empty = new ArrayList<Cell>();
+        for (int i = 0; i < s.length(); i++) {
+            int r = s.cellRow(i);
+            int c = s.cellCol(i);
+            if (isFixed(r, c) || lockMoves[r][c] > 0) continue;
+            open.add(new Cell(r, c));
+            if (entries[r][c] == 0) empty.add(new Cell(r, c));
+        }
+        return empty.isEmpty() ? open : empty;
+    }
+
+    public int hintsUsed(Slot s) {
+        return hintsUsed[s.index()];
+    }
+
+    public void recordHint(Slot s) {
+        hintsUsed[s.index()]++;
+    }
+
+    public int wrongGuesses(Slot s) {
+        return wrongGuesses[s.index()];
     }
 
     private void solve(Slot s) {
@@ -331,7 +392,7 @@ public final class PuzzleEngine {
         var out = new ArrayList<Cell>();
         for (int r = 0; r < rows(); r++) {
             for (int c = 0; c < cols(); c++) {
-                if (!isBlack(r, c) && entries[r][c] == 0 && !fixed(r, c) && !burn[r][c] && lockMoves[r][c] == 0) {
+                if (!isBlack(r, c) && entries[r][c] == 0 && !isFixed(r, c) && !burn[r][c] && lockMoves[r][c] == 0) {
                     out.add(new Cell(r, c));
                 }
             }

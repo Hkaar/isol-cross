@@ -41,7 +41,7 @@ class CombatItemsTest {
 
     static CombatManager fight(long seed, Loadout loadout, ItemRules items, Foe foe, int playerHp) {
         return new CombatManager(new CombatSetup(CombatManagerTest.balance(), foe, rings(), new SeededRng(seed),
-                playerHp, 0, Set.of(1), loadout, items, ClueBank.EMPTY));
+                playerHp, 0, Set.of(1), loadout, items, ClueBank.EMPTY, CombatManagerTest.NORMAL, new ManualClock()));
     }
 
     static Loadout equip(ItemId id) {

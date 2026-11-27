@@ -15,7 +15,9 @@
     "intersection_bonus": 0.25,
     "action_shares": { "recover": 0.25, "mana": 0.25 },
     "burn_damage": 3,
-    "locked_cell_moves": 3
+    "locked_cell_moves": 3,
+    "swift_multiplier": 1.25,
+    "swift_window_seconds": 10
   },
   "potions": {
     "healing_hp": 15,

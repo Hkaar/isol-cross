@@ -88,6 +88,11 @@ abstract class BaseScreen extends ScreenAdapter {
         return true;
     }
 
+    /** A tooltip is open; combat timers pause while it is (spec §3.8). */
+    protected boolean tipShowing() {
+        return !tips.isEmpty();
+    }
+
     /** Whether Esc opens the pause menu here; the main menu says no. */
     protected boolean pausable() {
         return true;

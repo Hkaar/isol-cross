@@ -12,6 +12,7 @@ import com.isolscross.items.ItemId;
 import com.isolscross.items.SkillId;
 import com.isolscross.map.NodeType;
 import com.isolscross.puzzle.ActionType;
+import com.isolscross.run.DifficultyLevel;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,6 +40,8 @@ class StringsTest {
         for (var a : ActionType.values()) keys.addAll(List.of("action." + a, "unit." + a, "log." + a));
         for (var e : BrainFreezeRule.Effect.values()) keys.add("log.blasphemy." + e);
         for (var r : CombatEvent.SkillFailed.Reason.values()) keys.add("log.skillFailed." + r);
+        for (var r : CombatEvent.HintFailed.Reason.values()) keys.add("log.hintFailed." + r);
+        for (var d : DifficultyLevel.values()) keys.addAll(List.of("difficulty." + d, "difficulty.desc." + d));
         var enemies = GameData.parseEnemies(Files.readString(Path.of("../assets/data/enemies.json")));
         for (var e : enemies.values()) {
             keys.add("enemy." + e.id());

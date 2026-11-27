@@ -17,6 +17,7 @@ import com.isolscross.combat.CombatManager.Outcome;
 import com.isolscross.combat.CombatSetup;
 import com.isolscross.combat.EnemyTier;
 import com.isolscross.combat.Foe;
+import com.isolscross.combat.ManualClock;
 import com.isolscross.items.Inscription;
 import com.isolscross.items.ItemId;
 import com.isolscross.items.SkillId;
@@ -31,10 +32,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * Combat: crossword grid, clues, enemy portrait and counter, hazards, HP and Faith bars, potions and
- * skills, event log, and the guided first fight's prompts (spec §3, §3.7).
+ * Combat: crossword grid, clues, enemy portrait and counter, hazards, HP and Faith bars, potions, skills and
+ * hints, event log, and the guided first fight's prompts (spec §3, §3.7, §3.8, §4.7).
  */
 public final class CombatScreen extends BaseScreen {
     private static final float GRID_X = 32;
@@ -69,6 +71,11 @@ public final class CombatScreen extends BaseScreen {
     private float shakeTime;
     private float enemyFlash;
     private float playerFlash;
+    private final ManualClock clock = new ManualClock();
+    /** Whether the hint button currently shows the idle-assist free hint. */
+    private boolean shownFreeHint;
+    /** Index of the Hint button among the options. */
+    private int hintOption = -1;
 
     private static final float POPUP_SECONDS = 1.1f;
     private static final float SHAKE_SECONDS = 0.35f;
@@ -94,7 +101,7 @@ public final class CombatScreen extends BaseScreen {
 
     private record ClueRow(Slot slot, String text, BitmapFont font, Rectangle bounds) {}
 
-    /** A potion or skill button; {@code sprite} is its icon. */
+    /** A potion, skill, or hint button; {@code sprite} is its icon. */
     private record Action(String sprite, String label) {}
 
     /**
@@ -108,7 +115,7 @@ public final class CombatScreen extends BaseScreen {
         var run = game.run();
         combat = new CombatManager(new CombatSetup(game.balance, foe, game.library(), run.rng(), run.hp(),
                 practice ? 0 : run.takePendingBurnTiles(), run.difficultyTiers(), run.loadout(), game.itemRules,
-                game.clueBank));
+                game.clueBank, run.difficulty(), clock));
         shownPuzzle = combat.puzzle();
         numbers = GridGeometry.numberGrid(shownPuzzle.encounter().layout());
         if (tutorial) this.tutorial = new Tutorial();
@@ -116,6 +123,7 @@ public final class CombatScreen extends BaseScreen {
         tip(foe.isBoss() ? "node.BOSS" : foe.tier() == EnemyTier.STANDARD ? "node.COMBAT" : "node.ELITE");
         if (foe.tier() == EnemyTier.MIMIC) tip("mimic");
         tipGridHazards();
+        if (combat.hintAvailable() || run.difficulty().idleAssist()) tip("hint");
         rebuildActions();
     }
 
@@ -163,6 +171,11 @@ public final class CombatScreen extends BaseScreen {
             addOption(t("skill." + skill), combat.skillBlocker(skill).isEmpty(), () -> useSkill(skill));
             actions.add(new Action(SpriteNames.skill(skill), t("skill.short." + skill, combat.skillCost(skill))));
         }
+        shownFreeHint = combat.freeHintReady();
+        hintOption = options().size();
+        addOption(t("hint.button"), combat.hintAvailable(), this::useHint);
+        actions.add(new Action(SpriteNames.ICON_HINT,
+                shownFreeHint ? t("hint.short.free") : t("hint.short", combat.hintCharges())));
     }
 
     private void drink(int index) {
@@ -177,11 +190,21 @@ public final class CombatScreen extends BaseScreen {
         afterMove(combat.useSkill(skill));
     }
 
+    /** Not a move (spec §4.7), so it doesn't advance the guided fight either. */
+    private void useHint() {
+        if (combat.outcome() != Outcome.ONGOING) return;
+        afterAction(combat.useHint(), false);
+    }
+
     private void submit() {
         afterMove(combat.submit());
     }
 
     private void afterMove(List<CombatEvent> events) {
+        afterAction(events, true);
+    }
+
+    private void afterAction(List<CombatEvent> events, boolean move) {
         report(events);
         if (!practice) game.run().setHp(combat.playerHp());
         if (combat.puzzle() != shownPuzzle) {
@@ -191,7 +214,7 @@ public final class CombatScreen extends BaseScreen {
             flashSlot = null;
             tipGridHazards();
         }
-        if (tutorial != null && !events.isEmpty()) tutorial.onMove(events);
+        if (tutorial != null && move && !events.isEmpty()) tutorial.onMove(events);
         switch (combat.outcome()) {
             case ONGOING -> rebuildActions();
             case VICTORY -> win();
@@ -266,6 +289,10 @@ public final class CombatScreen extends BaseScreen {
                     int shown = w.slot().type() == ActionType.ATTACK ? w.amount() : w.applied();
                     var line = t("log." + w.slot().type(), label(w.slot()), shown);
                     if (w.critical()) line += " " + t("log.critical");
+                    if (w.swift()) {
+                        line += " " + t("log.swift");
+                        tip("swift");
+                    }
                     push(w.autoCompleted() ? line + " " + t("log.auto") : line);
                 }
                 case CombatEvent.WordWrong w -> {
@@ -307,6 +334,18 @@ public final class CombatScreen extends BaseScreen {
                     if (a.manaGained() > 0) push(t("log.faithGain", a.manaGained()));
                 }
                 case CombatEvent.GridExhausted g -> push(t("log.gridExhausted"));
+                case CombatEvent.LettersLocked l -> push(t("log.lettersLocked", l.count(), label(l.slot())));
+                case CombatEvent.HintUsed h -> push(h.free() ? t("log.hint.free", label(h.slot()))
+                        : t("log.hint", label(h.slot()), h.chargesLeft()));
+                case CombatEvent.HintClue h -> push(t("log.hintClue", label(h.slot())));
+                case CombatEvent.HintFailed f -> push(t("log.hintFailed." + f.reason()));
+                case CombatEvent.WordTimed w -> {
+                    if (game.devBuild) {
+                        Gdx.app.log("SolveTime", String.format(Locale.ROOT, "%s %d-%s %.1fs wrong=%d hints=%d",
+                                shownPuzzle.encounter().puzzleId(), w.slot().number(), w.slot().direction(),
+                                w.seconds(), w.wrongGuesses(), w.hints()));
+                    }
+                }
                 case CombatEvent.Victory v -> push(t("end.victory", enemyName()));
                 case CombatEvent.Defeat d -> push(t("end.defeat"));
             }
@@ -483,6 +522,9 @@ public final class CombatScreen extends BaseScreen {
 
     @Override
     protected void update(float delta) {
+        // Combat time stops with the pause menu (update isn't called) and while a tooltip is open.
+        if (!tipShowing()) clock.advance(delta);
+        if (combat.outcome() == Outcome.ONGOING && combat.freeHintReady() != shownFreeHint) rebuildActions();
         flashTime = Math.max(0, flashTime - delta);
         shakeTime = Math.max(0, shakeTime - delta);
         enemyFlash = Math.max(0, enemyFlash - delta);
@@ -584,7 +626,14 @@ public final class CombatScreen extends BaseScreen {
         drawGrid(s);
         drawBars(s);
         drawClueShapes(s);
-        if (combat.outcome() == Outcome.ONGOING) drawOptionShapes(s);
+        if (combat.outcome() == Outcome.ONGOING) {
+            drawOptionShapes(s);
+            if (combat.freeHintReady() && hintOption >= 0 && hintOption < options().size()) {
+                // Idle assist glow; the button label also says "Free hint", so color isn't the only cue.
+                var b = options().get(hintOption).bounds();
+                Hud.outline(s, b.x - 4, b.y - 4, b.width + 8, b.height + 8, 3, Palette.ACTIVE);
+            }
+        }
     }
 
     private void drawGrid(ShapeRenderer s) {

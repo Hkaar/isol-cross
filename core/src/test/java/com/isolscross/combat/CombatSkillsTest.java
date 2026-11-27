@@ -4,6 +4,7 @@ import static com.isolscross.combat.CombatManagerTest.NO_CRITS;
 import static com.isolscross.combat.CombatManagerTest.slot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.isolscross.combat.CombatEvent.SkillFailed;
@@ -11,6 +12,7 @@ import com.isolscross.items.Loadout;
 import com.isolscross.items.SkillId;
 import com.isolscross.puzzle.ClueBank;
 import com.isolscross.run.SeededRng;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,7 +26,8 @@ class CombatSkillsTest {
     static CombatManager fight(long seed, int enemyHp, List<SkillId> skills, ClueBank bank) {
         var foe = new Foe("test", EnemyTier.STANDARD, enemyHp, 5, 9, EnemyTraits.NONE, "test", List.of());
         return new CombatManager(new CombatSetup(CombatManagerTest.balance(), foe, CombatManagerTest.squares(),
-                new SeededRng(seed), 60, 0, Set.of(1), new Loadout(Map.of(), List.of(), skills), NO_CRITS, bank));
+                new SeededRng(seed), 60, 0, Set.of(1), new Loadout(Map.of(), List.of(), skills), NO_CRITS, bank,
+                CombatManagerTest.NORMAL, new ManualClock()));
     }
 
     static int revealedCells(CombatManager cm) {
@@ -111,16 +114,34 @@ class CombatSkillsTest {
     void skillsWithNothingToFillFailWithoutAMove() {
         var cm = fight(1, 50, ALL, ClueBank.EMPTY);
         cm.drink(PotionType.MANA);
-        cm.drink(PotionType.REVEAL);
-        cm.drink(PotionType.REVEAL);
-        assertEquals(4, revealedCells(cm));
-        assertEquals(6, cm.counter());
+        var p = cm.puzzle();
+        p.selectSlot(slot(cm, "AB"));
+        p.type('X');
+        p.type('X');
+        p.selectSlot(slot(cm, "CD"));
+        p.type('X');
+        p.type('X');
         assertEquals(List.of(new SkillFailed(SkillId.CROSS_SLASH, SkillFailed.Reason.NO_TARGET)),
                 cm.useSkill(SkillId.CROSS_SLASH));
         assertEquals(List.of(new SkillFailed(SkillId.REVEAL_LETTER, SkillFailed.Reason.NO_TARGET)),
                 cm.useSkill(SkillId.REVEAL_LETTER));
-        assertEquals(6, cm.counter());
+        assertEquals(8, cm.counter());
         assertEquals(4, cm.mana());
+    }
+
+    @Test
+    void revealPotionsThatFixWholeWordsAutoCompleteThemAsPartOfTheMove() {
+        var cm = fight(1, 50, ALL, ClueBank.EMPTY);
+        String firstGrid = cm.puzzle().encounter().puzzleId();
+        var events = new ArrayList<CombatEvent>(cm.drink(PotionType.REVEAL));
+        events.addAll(cm.drink(PotionType.REVEAL));
+        var completed = events.stream().filter(e -> e instanceof CombatEvent.WordCompleted)
+                .map(e -> (CombatEvent.WordCompleted) e).toList();
+        assertEquals(4, completed.size());
+        assertTrue(completed.stream().allMatch(CombatEvent.WordCompleted::autoCompleted));
+        assertTrue(events.stream().anyMatch(e -> e instanceof CombatEvent.GridExhausted));
+        assertNotEquals(firstGrid, cm.puzzle().encounter().puzzleId());
+        assertEquals(7, cm.counter()); // two potions, two moves; the auto-completions are free
     }
 
     @Test

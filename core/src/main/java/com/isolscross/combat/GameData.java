@@ -35,7 +35,9 @@ public final class GameData {
                 require(combat, "locked_cell_moves").asInt(),
                 require(potions, "healing_hp").asInt(),
                 require(potions, "mana").asInt(),
-                require(potions, "reveal_cells").asInt());
+                require(potions, "reveal_cells").asInt(),
+                require(combat, "swift_multiplier").asDouble(),
+                require(combat, "swift_window_seconds").asDouble());
     }
 
     /** A Floor Boss lists {@code phases} instead of top-level hp/damage/interval, which then mirror phase 1. */

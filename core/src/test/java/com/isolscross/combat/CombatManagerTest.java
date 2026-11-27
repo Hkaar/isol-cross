@@ -13,7 +13,10 @@ import com.isolscross.puzzle.ClueBank;
 import com.isolscross.puzzle.Fixtures;
 import com.isolscross.puzzle.PuzzleEngine.ActionShares;
 import com.isolscross.puzzle.Slot;
+import com.isolscross.run.Difficulty;
+import com.isolscross.run.DifficultyLevel;
 import com.isolscross.run.EncounterLibrary;
+import com.isolscross.run.RunRules;
 import com.isolscross.run.SeededRng;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +26,7 @@ import org.junit.jupiter.api.Test;
 class CombatManagerTest {
     static Balance balance() {
         return new Balance(60, 2, 1, 0.5, 1, 10, 1, 0.5, 0.5, 2, 0.25,
-                new ActionShares(0.25, 0.25), 3, 3, 15, 3, 2);
+                new ActionShares(0.25, 0.25), 3, 3, 15, 3, 2, 1.25, 10);
     }
 
     static ItemRules shippedItems() {
@@ -47,9 +50,19 @@ class CombatManagerTest {
         return new EncounterLibrary(List.of(Fixtures.square("a"), Fixtures.square("b"), Fixtures.square("c")));
     }
 
+    static Difficulty difficulty(DifficultyLevel level) {
+        try {
+            return RunRules.parse(GameDataTest.asset("run.json")).difficulty(level);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static final Difficulty NORMAL = difficulty(DifficultyLevel.NORMAL);
+
     static CombatSetup setup(long seed, Foe foe, EncounterLibrary library, int playerHp, int cursedBurns) {
         return new CombatSetup(balance(), foe, library, new SeededRng(seed), playerHp, cursedBurns, Set.of(1),
-                Loadout.EMPTY, NO_CRITS, ClueBank.EMPTY);
+                Loadout.EMPTY, NO_CRITS, ClueBank.EMPTY, NORMAL, new ManualClock());
     }
 
     static final BrainFreezeRule HEAL_4 = new BrainFreezeRule(BrainFreezeRule.Effect.ENEMY_HEAL, 1.0, 4, 0);

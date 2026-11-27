@@ -85,6 +85,49 @@ class PuzzleEngineTest {
     }
 
     @Test
+    void wrongWordLocksLettersInTheRightPosition() {
+        var p = Fixtures.engine(Fixtures.spec(), SPEC_TYPES);
+        var tree = find(p, "TREE");
+        typeWord(p, tree, "TAEB");
+        var sub = p.submit();
+        assertFalse(sub.correct());
+        assertEquals(2, sub.lettersLocked());
+        assertEquals(List.of(), sub.completions());
+        assertTrue(p.isRevealed(0, 2));
+        assertTrue(p.isRevealed(2, 2));
+        assertEquals('T', p.entry(0, 2));
+        assertEquals('E', p.entry(2, 2));
+        assertEquals(0, p.entry(1, 2));
+        assertEquals(0, p.entry(3, 2));
+        assertEquals(1, p.wrongGuesses(tree));
+        assertEquals(tree, p.activeSlot());
+    }
+
+    @Test
+    void wrongWordThatFixesACrossingAutoCompletesIt() {
+        var p = Fixtures.engine(Fixtures.square("sq"), List.of(ATTACK, RECOVER, ATTACK, MANA));
+        p.revealCell(new PuzzleEngine.Cell(0, 1));
+        typeWord(p, find(p, "AC"), "AX");
+        var sub = p.submit();
+        assertFalse(sub.correct());
+        assertEquals(List.of(new Completion(find(p, "AB"), 0, true)), sub.completions());
+        assertTrue(p.isSolved(find(p, "AB")));
+        assertFalse(p.isSolved(find(p, "AC")));
+    }
+
+    @Test
+    void hintCellsPreferEmptyUnfixedCells() {
+        var p = Fixtures.engine(Fixtures.spec(), SPEC_TYPES);
+        var cat = find(p, "CAT");
+        typeWord(p, cat, "CX");
+        assertEquals(List.of(new PuzzleEngine.Cell(0, 2)), p.hintCells(cat));
+        typeWord(p, cat, "XYZ");
+        assertEquals(3, p.hintCells(cat).size());
+        p.revealCell(new PuzzleEngine.Cell(0, 0));
+        assertEquals(List.of(new PuzzleEngine.Cell(0, 1), new PuzzleEngine.Cell(0, 2)), p.hintCells(cat));
+    }
+
+    @Test
     void cannotSubmitUntilEveryCellIsFilled() {
         var p = Fixtures.engine(Fixtures.spec(), SPEC_TYPES);
         typeWord(p, find(p, "CAT"), "CA");

@@ -29,7 +29,7 @@ class BossFightTest {
 
     static Balance richBalance() {
         return new Balance(60, 2, 1, 0.5, 10, 10, 1, 0.5, 0.5, 2, 0.25,
-                new ActionShares(0.25, 0.25), 3, 3, 15, 3, 2);
+                new ActionShares(0.25, 0.25), 3, 3, 15, 3, 2, 1.25, 10);
     }
 
     static CombatManager fight(long seed) {
@@ -38,7 +38,7 @@ class BossFightTest {
                 Fixtures.ring("b4"), Fixtures.square("small")));
         var loadout = new Loadout(Map.of(), List.of(), List.of(SkillId.CROSS_SLASH));
         return new CombatManager(new CombatSetup(richBalance(), boss, library, new SeededRng(seed), 60, 0, Set.of(1),
-                loadout, NO_CRITS, ClueBank.EMPTY));
+                loadout, NO_CRITS, ClueBank.EMPTY, CombatManagerTest.NORMAL, new ManualClock()));
     }
 
     static boolean anyRevealed(CombatManager cm) {
@@ -104,6 +104,16 @@ class BossFightTest {
         assertEquals(Outcome.VICTORY, cm.outcome());
         assertEquals(3, cm.phase());
         assertEquals(EnemyTier.BOSS, cm.foe().tier());
+    }
+
+    @Test
+    void eachPhaseRefreshesHintCharges() {
+        var cm = fight(3);
+        cm.useHint();
+        cm.useHint();
+        assertEquals(0, cm.hintCharges());
+        assertEquals(new CombatEvent.PhaseCleared(2), last(cm.useSkill(SkillId.CROSS_SLASH)));
+        assertEquals(CombatManagerTest.NORMAL.hints(), cm.hintCharges());
     }
 
     @Test

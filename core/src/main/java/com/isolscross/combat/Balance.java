@@ -20,4 +20,6 @@ public record Balance(
         int lockedCellMoves,
         int healingPotionHp,
         int manaPotion,
-        int revealPotionCells) {}
+        int revealPotionCells,
+        double swiftMultiplier,
+        double swiftWindowSeconds) {}

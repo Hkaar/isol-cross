@@ -1,5 +1,6 @@
 package com.isolscross.combat;
 
+import com.isolscross.combat.CombatEvent.HintFailed;
 import com.isolscross.combat.CombatEvent.SkillFailed;
 import com.isolscross.items.CompletedWord;
 import com.isolscross.items.Inscription;
@@ -12,6 +13,7 @@ import com.isolscross.puzzle.ClueBank;
 import com.isolscross.puzzle.PuzzleEngine;
 import com.isolscross.puzzle.PuzzleEngine.Cell;
 import com.isolscross.puzzle.Slot;
+import com.isolscross.run.Difficulty;
 import com.isolscross.run.EncounterLibrary;
 import com.isolscross.run.SeededRng;
 import java.util.ArrayList;
@@ -21,8 +23,8 @@ import java.util.Set;
 
 /**
  * One fight against one enemy: HP, Shield, mana, the enemy Action Counter, Brain Freeze, hazard and
- * Critical tiles, potions, skills, item passives, grid exhaustion, and boss phases (spec §3.1–§3.4, §4.2,
- * §4.5).
+ * Critical tiles, potions, skills, hints, Swift and idle assist, item passives, grid exhaustion, and boss
+ * phases (spec §3.1–§3.4, §3.8, §4.2, §4.5, §4.7).
  */
 public final class CombatManager {
     public enum Outcome { ONGOING, VICTORY, DEFEAT }
@@ -35,6 +37,8 @@ public final class CombatManager {
     private final List<SkillId> skills;
     private final ItemRules items;
     private final ClueBank clueBank;
+    private final Difficulty difficulty;
+    private final CombatClock clock;
     private final PassiveEffects passives;
 
     private PuzzleEngine puzzle;
@@ -46,6 +50,11 @@ public final class CombatManager {
     private int counter;
     private int attacks;
     private int wrongGuesses;
+    private int hintCharges;
+    /** Clock time of the last solve or grid load (Swift window, solve-time log). */
+    private double solveAnchor;
+    /** Clock time idle assist counts from: combat start, the last correct submit, or the last free hint. */
+    private double idleSince;
     private Outcome outcome = Outcome.ONGOING;
     private final List<CombatEvent> openingEvents = new ArrayList<>();
 
@@ -58,11 +67,15 @@ public final class CombatManager {
         this.skills = setup.loadout().skills();
         this.items = setup.items();
         this.clueBank = setup.clueBank();
+        this.difficulty = setup.difficulty();
+        this.clock = setup.clock();
         this.passives = PassiveEffects.from(setup.loadout(), setup.items());
         this.playerHp = setup.playerHp();
         this.mana = balance.startingMana();
         this.enemyHp = enemyMaxHp();
         this.counter = enemyInterval();
+        this.hintCharges = difficulty.hints();
+        this.idleSince = clock.seconds();
         loadGrid(openingEvents);
         for (int i = 0; i < setup.cursedBurns(); i++) placeBurn(openingEvents);
         releaseIfStuck(openingEvents);
@@ -98,14 +111,20 @@ public final class CombatManager {
 
     private BossPhase currentPhase() { return foe.phases().get(phase); }
 
-    /** Projected output of {@code s} if submitted now, including item and Critical Tile modifiers. */
+    /** Projected output of {@code s} if submitted now, including item, Critical Tile and Swift modifiers. */
     public int preview(Slot s) {
-        return output(s, puzzle.solvedCells(s), false);
+        return output(s, puzzle.solvedCells(s), swiftNow(s), false);
     }
 
-    private int output(Slot s, int crossings, boolean autoCompleted) {
+    /** Swift (spec §3.8): on levels that allow it, an unhinted word solved within the window. */
+    private boolean swiftNow(Slot s) {
+        return difficulty.swift() && puzzle.hintsUsed(s) == 0
+                && clock.seconds() - solveAnchor <= balance.swiftWindowSeconds();
+    }
+
+    private int output(Slot s, int crossings, boolean swift, boolean autoCompleted) {
         return OutputCalculator.output(balance, s.type(), s.length(), passives.flatBonus(s), puzzle.crossesCritical(s),
-                passives.intersectionBonus(balance.intersectionBonus()), crossings, autoCompleted);
+                passives.intersectionBonus(balance.intersectionBonus()), crossings, swift, autoCompleted);
     }
 
     void addShield(int amount) {
@@ -130,20 +149,14 @@ public final class CombatManager {
         }
         if (sub.burnsNeutralized() > 0) events.add(new CombatEvent.BurnNeutralized(sub.burnsNeutralized()));
         if (sub.correct()) {
-            for (var c : sub.completions()) {
-                var s = c.slot();
-                boolean critical = puzzle.crossesCritical(s);
-                int amount = output(s, c.crossings(), c.autoCompleted());
-                int applied = fire(s, amount);
-                events.add(new CombatEvent.WordCompleted(s, amount, applied, c.crossings(), c.autoCompleted(),
-                        critical));
-                passives.onWordComplete(new CompletedWord(s, amount, critical, c.autoCompleted()), target);
-            }
+            fireCompletions(sub.completions(), true, target, events);
             return finishMove(events, true);
         }
         events.add(new CombatEvent.WordWrong(sub.slot()));
+        if (sub.lettersLocked() > 0) events.add(new CombatEvent.LettersLocked(sub.slot(), sub.lettersLocked()));
         rollBrainFreeze(events);
         passives.onWordFailed(sub.slot(), target);
+        fireCompletions(sub.completions(), false, target, events);
         boolean advances = passives.wrongGuessAdvancesCounter(wrongGuesses++);
         if (!advances) events.add(new CombatEvent.CounterSpared());
         return finishMove(events, advances);
@@ -168,6 +181,7 @@ public final class CombatManager {
             case REVEAL -> puzzle.reveal(rng, balance.revealPotionCells()).size();
         };
         events.add(new CombatEvent.PotionDrunk(potion, amount));
+        fireCompletions(puzzle.completeFixedWords(), false, new Target(events), events);
         return finishMove(events, true);
     }
 
@@ -211,6 +225,7 @@ public final class CombatManager {
                 events.add(new CombatEvent.SplashDamage(damage));
             }
         }
+        fireCompletions(puzzle.completeFixedWords(), false, new Target(events), events);
         return finishMove(events, true);
     }
 
@@ -226,28 +241,126 @@ public final class CombatManager {
         events.add(new CombatEvent.LetterRevealed(cell));
     }
 
+    /**
+     * Fires each completion's action in order. {@code submitted}: the first completion is the word the
+     * player just submitted correctly (it may be Swift); the rest, and all completions of any other action,
+     * auto-completed at reduced output.
+     */
+    private void fireCompletions(List<PuzzleEngine.Completion> completions, boolean submitted, Target target,
+                                 List<CombatEvent> events) {
+        double now = clock.seconds();
+        for (var c : completions) {
+            var s = c.slot();
+            boolean critical = puzzle.crossesCritical(s);
+            boolean swift = submitted && !c.autoCompleted() && swiftNow(s);
+            int amount = output(s, c.crossings(), swift, c.autoCompleted());
+            int applied = fire(s, amount);
+            events.add(new CombatEvent.WordCompleted(s, amount, applied, c.crossings(), c.autoCompleted(),
+                    critical, swift));
+            events.add(new CombatEvent.WordTimed(s, now - solveAnchor, puzzle.wrongGuesses(s),
+                    puzzle.hintsUsed(s)));
+            passives.onWordComplete(new CompletedWord(s, amount, critical, c.autoCompleted()), target);
+        }
+        if (submitted) {
+            solveAnchor = now;
+            idleSince = now;
+        }
+    }
+
+    /** Hint charges left this combat (or boss phase). */
+    public int hintCharges() { return hintCharges; }
+
+    /** Idle assist (spec §3.8): the player went the level's idle time without solving, so a hint is free. */
+    public boolean freeHintReady() {
+        return difficulty.idleAssist() && clock.seconds() - idleSince >= difficulty.idleSeconds();
+    }
+
+    public boolean hintAvailable() {
+        return hintCharges > 0 || freeHintReady();
+    }
+
+    /**
+     * Hints the active word (spec §4.7). Not a move: the counter, lock timers and turn-start passives are
+     * untouched. Escalates per word: an easier clue from the bank, then the first letter, then one random
+     * letter per hint (a missing step falls through to the next). The idle-assist free hint is used before
+     * a charge. Returns a single {@link CombatEvent.HintFailed} (nothing spent) when no hint is possible,
+     * or an empty list if the combat is over.
+     */
+    public List<CombatEvent> useHint() {
+        if (outcome != Outcome.ONGOING) return List.of();
+        var s = puzzle.activeSlot();
+        if (s == null || puzzle.isSolved(s)) return List.of(new HintFailed(HintFailed.Reason.NO_TARGET));
+        if (!hintAvailable()) return List.of(new HintFailed(HintFailed.Reason.NO_CHARGES));
+        int stage = puzzle.hintsUsed(s);
+        var clue = stage == 0 ? clueBank.alternate(s.answer(), puzzle.clueOf(s)) : Optional.<String>empty();
+        Cell cell = null;
+        if (clue.isEmpty()) {
+            var first = new Cell(s.cellRow(0), s.cellCol(0));
+            boolean firstOpen = !puzzle.isFixed(first.row(), first.col()) && puzzle.lockMoves(first.row(), first.col()) == 0;
+            var candidates = puzzle.hintCells(s);
+            if (stage <= 1 && firstOpen) {
+                cell = first;
+            } else if (!candidates.isEmpty()) {
+                cell = candidates.get(rng.nextInt(candidates.size()));
+            } else {
+                return List.of(new HintFailed(HintFailed.Reason.NO_TARGET));
+            }
+        }
+        boolean free = freeHintReady();
+        if (free) idleSince = clock.seconds();
+        else hintCharges--;
+        puzzle.recordHint(s);
+        var events = new ArrayList<CombatEvent>();
+        events.add(new CombatEvent.HintUsed(s, free, hintCharges));
+        if (cell == null) {
+            puzzle.setClue(s, clue.get());
+            events.add(new CombatEvent.HintClue(s, clue.get()));
+        } else {
+            puzzle.revealCell(cell);
+            events.add(new CombatEvent.LetterRevealed(cell));
+        }
+        fireCompletions(puzzle.completeFixedWords(), false, new Target(events), events);
+        return finishFreeAction(events);
+    }
+
     /** Ends a move; Saint's Knucklebone can stop it from advancing the enemy counter. */
     private List<CombatEvent> finishMove(List<CombatEvent> events, boolean advanceCounter) {
-        if (enemyHp <= 0) {
-            if (phase + 1 < phaseCount()) {
-                nextPhase(events);
-                return events;
-            }
-            outcome = Outcome.VICTORY;
-            events.add(new CombatEvent.Victory());
-            return events;
-        }
+        if (resolveEnemyDown(events)) return events;
         puzzle.tickLocks();
         if (advanceCounter) countMove(events);
         if (outcome != Outcome.ONGOING) return events;
-        if (puzzle.allSolved()) {
-            var next = new ArrayList<CombatEvent>();
-            loadGrid(next);
-            events.add(new CombatEvent.GridExhausted(puzzle.encounter().puzzleId()));
-            events.addAll(next);
-        }
+        reloadIfExhausted(events);
         releaseIfStuck(events);
         return events;
+    }
+
+    /** Ends an action that is not a move (a hint): no lock ticks, no counter, no turn-start passives. */
+    private List<CombatEvent> finishFreeAction(List<CombatEvent> events) {
+        if (resolveEnemyDown(events)) return events;
+        reloadIfExhausted(events);
+        releaseIfStuck(events);
+        return events;
+    }
+
+    /** At 0 enemy HP: the next boss phase, or victory. Returns whether the enemy went down. */
+    private boolean resolveEnemyDown(List<CombatEvent> events) {
+        if (enemyHp > 0) return false;
+        if (phase + 1 < phaseCount()) {
+            nextPhase(events);
+        } else {
+            outcome = Outcome.VICTORY;
+            events.add(new CombatEvent.Victory());
+        }
+        return true;
+    }
+
+    /** Grid exhaustion (spec §3.1): every word solved and the enemy lives, so a fresh grid loads. */
+    private void reloadIfExhausted(List<CombatEvent> events) {
+        if (!puzzle.allSolved()) return;
+        var next = new ArrayList<CombatEvent>();
+        loadGrid(next);
+        events.add(new CombatEvent.GridExhausted(puzzle.encounter().puzzleId()));
+        events.addAll(next);
     }
 
     /** Spec §3.1: a depleted phase loads the next phase's HP, attack pattern, and a fresh grid. */
@@ -255,6 +368,7 @@ public final class CombatManager {
         phase++;
         enemyHp = enemyMaxHp();
         counter = enemyInterval();
+        hintCharges = difficulty.hints();
         events.add(new CombatEvent.PhaseCleared(phase + 1));
         loadGrid(events);
         releaseIfStuck(events);
@@ -348,6 +462,7 @@ public final class CombatManager {
     }
 
     private void loadGrid(List<CombatEvent> events) {
+        solveAnchor = clock.seconds();
         var encounter = library.next(rng, difficultyTiers, foe.tier().gridTier());
         puzzle = PuzzleEngine.create(encounter, rng, balance.actionShares());
         puzzle.placeCriticalTiles(rng, items.criticalTilesPerGrid());

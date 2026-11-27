@@ -9,10 +9,27 @@ import com.isolscross.puzzle.Slot;
 /** Something that happened during a move, in order; the UI turns these into messages. */
 public sealed interface CombatEvent {
     /** {@code amount} is the word's output; {@code applied} is what actually changed after caps. */
-    record WordCompleted(Slot slot, int amount, int applied, int crossings, boolean autoCompleted, boolean critical)
-            implements CombatEvent {}
+    record WordCompleted(Slot slot, int amount, int applied, int crossings, boolean autoCompleted, boolean critical,
+                         boolean swift) implements CombatEvent {}
+
+    /** Pacing data for every completed word (spec §3.8), logged only by development builds. */
+    record WordTimed(Slot slot, double seconds, int wrongGuesses, int hints) implements CombatEvent {}
 
     record WordWrong(Slot slot) implements CombatEvent {}
+
+    /** Per-letter feedback: {@code count} right-position letters of a wrong guess locked in place. */
+    record LettersLocked(Slot slot, int count) implements CombatEvent {}
+
+    /** A hint was spent on {@code slot}; {@code free} = idle assist paid for it, not a charge. */
+    record HintUsed(Slot slot, boolean free, int chargesLeft) implements CombatEvent {}
+
+    /** A first hint replaced the clue with an easier one from the bank. */
+    record HintClue(Slot slot, String clue) implements CombatEvent {}
+
+    /** A hint could not be used; nothing changed. */
+    record HintFailed(Reason reason) implements CombatEvent {
+        public enum Reason { NO_CHARGES, NO_TARGET }
+    }
 
     record BrainFreeze(BrainFreezeRule.Effect effect, int amount) implements CombatEvent {}
 

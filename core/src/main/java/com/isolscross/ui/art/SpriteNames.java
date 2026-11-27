@@ -29,6 +29,8 @@ public final class SpriteNames {
     public static final String ICON_FAITH = "icon_faith";
     public static final String ICON_SHIELD = "icon_shield";
     public static final String ICON_GOLD = "icon_gold";
+    /** A candle: the combat Hint button. */
+    public static final String ICON_HINT = "icon_hint";
     public static final String PATTERN_PREFIX = "pattern_";
 
     public static final List<String> ENEMIES = List.of(
@@ -48,7 +50,7 @@ public final class SpriteNames {
 
     public static final List<String> TILES = List.of(TILE_BURN, TILE_LOCK, TILE_CRITICAL);
 
-    public static final List<String> HUD_ICONS = List.of(ICON_HP, ICON_FAITH, ICON_SHIELD, ICON_GOLD);
+    public static final List<String> HUD_ICONS = List.of(ICON_HP, ICON_FAITH, ICON_SHIELD, ICON_GOLD, ICON_HINT);
 
     public static final List<String> REQUIRED = Stream.of(
                     ENEMIES.stream(),
