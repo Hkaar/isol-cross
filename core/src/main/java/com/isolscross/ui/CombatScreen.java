@@ -669,8 +669,8 @@ public final class CombatScreen extends BaseScreen {
     @Override
     protected void drawShapes(ShapeRenderer s) {
         chrome.panel(s, PANEL_X, 268, PANEL_W, 298);
-        chrome.panel(s, PANEL_X, 218, PANEL_W, 46);
-        if (tutorial == null) chrome.panel(s, PANEL_X, 66, PANEL_W, 148);
+        chrome.panel(s, PANEL_X, 206, PANEL_W, 58);
+        if (tutorial == null) chrome.panel(s, PANEL_X, 66, PANEL_W, 134);
         drawGrid(s);
         drawBars(s);
         drawClueShapes(s);
@@ -789,7 +789,7 @@ public final class CombatScreen extends BaseScreen {
             SlotArt.icon(game.batch, game.sprites, row.slot().type(), r.x + 16, r.y + r.height - row.iconInset(), 16);
         }
         if (active != null && combat.outcome() == Outcome.ONGOING) {
-            SlotArt.icon(game.batch, game.sprites, active.type(), RIGHT_X + 12, 241, 16);
+            SlotArt.icon(game.batch, game.sprites, active.type(), RIGHT_X + 12, 235, 16);
         }
         drawGridText();
         drawHudText();
@@ -857,7 +857,7 @@ public final class CombatScreen extends BaseScreen {
         }
 
         if (tutorial != null) return;
-        float y = 196;
+        float y = 188;
         boolean first = true;
         for (var line : log) {
             if (y - 8 < 66 + PAD) break;
@@ -875,7 +875,7 @@ public final class CombatScreen extends BaseScreen {
             game.batch.setColor(opts.get(i).enabled() ? Color.WHITE : Color.DARK_GRAY);
             game.sprites.draw(game.batch, a.sprite(), bnd.x + 6, bnd.y + (bnd.height - 16 * BUTTON_ICON_SCALE) / 2, BUTTON_ICON_SCALE);
             game.batch.setColor(Color.WHITE);
-            text(game.fonts.small, Palette.ACTIVE, Integer.toString(i + 1), bnd.x + bnd.width - 14, bnd.y + bnd.height - 4);
+            text(game.fonts.small, Palette.ACTIVE, Integer.toString(i + 1), bnd.x + bnd.width - 18, bnd.y + bnd.height - 10);
             textWrapped(game.fonts.small, opts.get(i).enabled() ? Palette.TEXT : Palette.TEXT_DIM, a.label(),
                     bnd.x + 60, bnd.y + bnd.height - 10, BUTTON_W - 64);
         }
@@ -898,12 +898,12 @@ public final class CombatScreen extends BaseScreen {
             text = t("preview", label(slot), t("action." + slot.type()), combat.preview(slot), t("unit." + slot.type()));
             if (p.crossesCritical(slot)) text += " " + t("preview.critical");
         }
-        textFit(game.fonts.body, Palette.TEXT, text, RIGHT_X + 30, 257, IN_X + IN_W - (RIGHT_X + 30), Align.left);
+        textFit(game.fonts.body, Palette.TEXT, text, RIGHT_X + 30, 252, IN_X + IN_W - (RIGHT_X + 30), Align.left);
         int crossings = p.solvedCells(slot);
         String detail = !p.isSolved(slot) && crossings > 0
                 ? t("preview.crossings", crossings)
                 : t(p.canSubmit() ? "preview.ready" : "preview.notReady");
-        text(game.fonts.small, Palette.TEXT_DIM, detail, RIGHT_X + 30, 234);
+        text(game.fonts.small, Palette.TEXT_DIM, detail, RIGHT_X + 30, 228);
     }
 
     private void drawClueText() {
@@ -954,7 +954,7 @@ public final class CombatScreen extends BaseScreen {
         float w = PANEL_W;
         glyphs.setText(game.fonts.body, t("tutorial." + tutorial.step), Palette.TEXT, w - 2 * PAD, Align.left, true);
         float h = glyphs.height + 56;
-        float y = 210 - h;
+        float y = 196 - h;
         Gdx.gl.glEnable(GL20.GL_BLEND);
         s.begin(ShapeRenderer.ShapeType.Filled);
         chrome.panel(s, x, y, w, h, Palette.ACTIVE);

@@ -658,11 +658,11 @@ abstract class BaseScreen extends ScreenAdapter {
         for (int i = 0; i < options.size(); i++) {
             var o = options.get(i);
             var b = o.bounds();
-            textFit(game.fonts.body, o.enabled() ? Palette.TEXT : Palette.TEXT_DIM, o.label(), b.x + 16, b.y + (b.height + 16) / 2, b.width - 16 - 32, Align.left);
+            textFit(game.fonts.body, o.enabled() ? Palette.TEXT : Palette.TEXT_DIM, o.label(), b.x + 16, b.y + (b.height + game.fonts.cap(game.fonts.body)) / 2, b.width - 16 - 40, Align.left);
             if (i < 9) {
                 var small = game.fonts.small;
                 small.setColor(Palette.TEXT_DIM);
-                small.draw(game.batch, Integer.toString(i + 1), b.x, b.y + (b.height + 8) / 2, b.width - 20, Align.right, false);
+                small.draw(game.batch, Integer.toString(i + 1), b.x, b.y + (b.height + game.fonts.cap(small)) / 2, b.width - 12, Align.right, false);
             }
         }
     }
@@ -697,12 +697,12 @@ abstract class BaseScreen extends ScreenAdapter {
     }
 
     private void listText(BitmapFont font, List<Option> list, MenuNav n) {
-        float size = game.fonts.size(font);
+        float cap = game.fonts.cap(font);
         for (int i = 0; i < list.size(); i++) {
             var o = list.get(i);
             var b = o.bounds();
             var color = !o.enabled() ? Palette.TEXT_DIM : i == n.selected() ? Palette.ACTIVE : Palette.TEXT;
-            textFit(font, color, o.label(), b.x + 44, b.y + (b.height + size) / 2, b.width - 88, Align.center);
+            textFit(font, color, o.label(), b.x + 44, b.y + (b.height + cap) / 2, b.width - 88, Align.center);
         }
     }
 
@@ -749,13 +749,12 @@ abstract class BaseScreen extends ScreenAdapter {
      */
     protected float textFit(BitmapFont preferred, Color color, String s, float x, float top, float maxWidth, int align) {
         var font = fitFont(s, maxWidth, preferred);
-        float centerY = top - game.fonts.size(preferred) / 2;
+        float centerY = top - game.fonts.cap(preferred) / 2;
         font.setColor(color);
         glyphs.setText(font, s);
         if (glyphs.width <= maxWidth) {
-            float size = game.fonts.size(font);
-            font.draw(game.batch, s, x, centerY + size / 2, maxWidth, align, false);
-            return size;
+            font.draw(game.batch, s, x, centerY + game.fonts.cap(font) / 2, maxWidth, align, false);
+            return game.fonts.size(font);
         }
         glyphs.setText(font, s, color, maxWidth, align, true);
         font.draw(game.batch, glyphs, x, centerY + glyphs.height / 2);
@@ -764,9 +763,8 @@ abstract class BaseScreen extends ScreenAdapter {
 
     /** Text centered in a rect with a drop shadow, for labels drawn over bars. Text pass. */
     protected void barLabel(BitmapFont font, String s, float x, float y, float w, float h) {
-        float size = game.fonts.size(font);
         float off = font == game.fonts.small ? 1 : 2;
-        float top = y + (h + size) / 2;
+        float top = y + (h + game.fonts.cap(font)) / 2;
         font.setColor(Palette.EDGE_DARK);
         font.draw(game.batch, s, x + off, top - off, w, Align.center, false);
         font.setColor(Palette.TEXT);

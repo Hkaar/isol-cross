@@ -230,7 +230,7 @@ public final class MapScreen extends BaseScreen {
         }
         text(game.fonts.body, Palette.TEXT, t("map.choose"), PANEL_X, 384);
         drawOptionText();
-        text(game.fonts.small, Palette.TEXT_DIM, t("map.help"), 24, 18);
+        text(game.fonts.small, Palette.TEXT_DIM, t("map.help"), 24, 22);
     }
 
     private static String nodeSprite(NodeType type) {

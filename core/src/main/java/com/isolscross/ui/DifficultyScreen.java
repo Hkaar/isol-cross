@@ -37,7 +37,7 @@ public final class DifficultyScreen extends BaseScreen {
         drawOptionText();
         if (selectedOption() >= 0) shown = selectedOption();
         var level = DifficultyLevel.values()[shown];
-        text(game.fonts.large, Palette.ACTIVE, t("difficulty." + level), 584, 564);
-        textWrapped(game.fonts.body, Palette.TEXT, t("difficulty.desc." + level), 584, 520, 612);
+        text(game.fonts.large, Palette.ACTIVE, t("difficulty." + level), 584, 554);
+        textWrapped(game.fonts.body, Palette.TEXT, t("difficulty.desc." + level), 584, 510, 612);
     }
 }

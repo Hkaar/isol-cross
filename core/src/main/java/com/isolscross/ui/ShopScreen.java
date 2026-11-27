@@ -11,10 +11,12 @@ import java.util.List;
 
 /** Pilgrim Merchant (Shop): potions, equipment, relics, and a skill (spec §4.1, §9), shown as cards. */
 public final class ShopScreen extends BaseScreen {
-    private static final float CARD_W = 176;
-    private static final float CARD_H = 240;
-    private static final float CARD_GAP = 16;
-    private static final float CARD_Y = 280;
+    private static final float CARD_W = 188;
+    private static final float CARD_H = 280;
+    private static final float CARD_GAP = 12;
+    /** Inner text margin; tighter than {@code PAD} so names like "Thesaurus Blade" fit at full size. */
+    private static final float CARD_PAD = 8;
+    private static final float CARD_Y = 240;
 
     private final List<ShopOffer> stock;
     private String message = "";
@@ -106,20 +108,20 @@ public final class ShopScreen extends BaseScreen {
             game.sprites.draw(game.batch, sprite(offer), b.x + b.width / 2 - 32, 440, 4);
             game.batch.setColor(Color.WHITE);
             var fg = enabled ? Palette.TEXT : Palette.TEXT_DIM;
-            textWrapped(game.fonts.small, fg, name(offer), b.x + PAD, 428, CARD_W - 2 * PAD);
-            textWrapped(game.fonts.small, Palette.TEXT_DIM, description(offer), b.x + PAD, 396, CARD_W - 2 * PAD);
-            game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, b.x + PAD, 292, 1);
+            textFit(game.fonts.body, fg, name(offer), b.x + CARD_PAD, 430, CARD_W - 2 * CARD_PAD, Align.left);
+            textWrapped(game.fonts.small, Palette.TEXT_DIM, description(offer), b.x + CARD_PAD, 400, CARD_W - 2 * CARD_PAD);
+            game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, b.x + CARD_PAD, CARD_Y + 20, 1);
             text(game.fonts.body, game.run().gold() >= offer.price() ? fg : Palette.WRONG, t("shop.price", offer.price()),
-                    b.x + PAD + 20, 304);
-            if (i < 9) text(game.fonts.small, Palette.ACTIVE, Integer.toString(i + 1), b.x + PAD, CARD_Y + CARD_H - 12);
+                    b.x + CARD_PAD + 24, CARD_Y + 32);
+            if (i < 9) text(game.fonts.small, Palette.ACTIVE, Integer.toString(i + 1), b.x + CARD_PAD + 2, CARD_Y + CARD_H - 12);
         }
         var leave = opts.get(stock.size());
         var lb = leave.bounds();
-        text(game.fonts.body, Palette.TEXT, leave.label(), lb.x + 16, lb.y + (lb.height + 16) / 2);
+        text(game.fonts.body, Palette.TEXT, leave.label(), lb.x + 16, lb.y + (lb.height + game.fonts.cap(game.fonts.body)) / 2);
         if (stock.size() < 9) {
             var small = game.fonts.small;
             small.setColor(Palette.TEXT_DIM);
-            small.draw(game.batch, Integer.toString(stock.size() + 1), lb.x, lb.y + (lb.height + 8) / 2, lb.width - 20,
+            small.draw(game.batch, Integer.toString(stock.size() + 1), lb.x, lb.y + (lb.height + game.fonts.cap(small)) / 2, lb.width - 12,
                     Align.right, false);
         }
         textCentered(game.fonts.body, Palette.ACTIVE, message, 140);

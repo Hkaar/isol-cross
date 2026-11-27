@@ -29,14 +29,14 @@ public final class RecordsScreen extends BaseScreen {
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        chrome.panel(s, 240, 230, 800, 360);
+        chrome.panel(s, 240, 222, 800, 376);
         layoutOptions(W / 2 - 150, 210, 300);
         drawOptionShapes(s);
     }
 
     @Override
     protected void drawText() {
-        float y = 548;
+        float y = 566;
         for (var level : DifficultyLevel.values()) {
             var records = game.records(level);
             textCentered(game.fonts.body, Palette.TEXT_DIM, t("difficulty." + level), y);

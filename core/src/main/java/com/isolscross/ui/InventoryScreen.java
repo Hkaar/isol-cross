@@ -114,8 +114,8 @@ public final class InventoryScreen extends BaseScreen {
             if (rowTop < panel.y || rowTop - ROW_H > top) continue;
             var row = rows.get(i);
             game.sprites.draw(game.batch, row.sprite(), 56, rowTop - 50, 3);
-            text(body, Palette.TEXT, row.name(), 116, rowTop - 10);
-            textWrapped(small, Palette.TEXT_DIM, row.desc(), 116, rowTop - 28, 540);
+            text(body, Palette.TEXT, row.name(), 116, rowTop - 8);
+            textWrapped(small, Palette.TEXT_DIM, row.desc(), 116, rowTop - 32, 540);
         }
         endClip();
     }
@@ -132,10 +132,10 @@ public final class InventoryScreen extends BaseScreen {
             text(small, Palette.TEXT_DIM, t("slot." + slot), 112, top);
             if (item != null) {
                 game.sprites.draw(game.batch, SpriteNames.item(item.id()), 56, top - 48, 3);
-                textFit(body, Palette.TEXT, describe(item), 112, top - 14, 720 - PAD - 112, Align.left);
-                textWrapped(small, Palette.TEXT_DIM, t("item.desc." + item.id()), 112, top - 34, 520);
+                textFit(body, Palette.TEXT, describe(item), 112, top - 22, 720 - PAD - 112, Align.left);
+                textWrapped(small, Palette.TEXT_DIM, t("item.desc." + item.id()), 112, top - 46, 520);
             } else {
-                text(body, Palette.TEXT_DIM, t("inventory.empty"), 112, top - 14);
+                text(body, Palette.TEXT_DIM, t("inventory.empty"), 112, top - 22);
             }
             top -= 64;
         }
