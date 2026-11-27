@@ -13,3 +13,20 @@ application {
 run {
   workingDir = rootProject.projectDir
 }
+
+tasks.register('generateAssets', JavaExec) {
+  group = 'application'
+  mainClass = 'com.isolscross.tools.assetgen.AssetGen'
+  classpath = sourceSets.main.runtimeClasspath
+  workingDir = rootProject.projectDir
+}
+
+dependencies {
+  testImplementation platform('org.junit:junit-bom:6.0.0')
+  testImplementation 'org.junit.jupiter:junit-jupiter'
+  testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+  useJUnitPlatform()
+}

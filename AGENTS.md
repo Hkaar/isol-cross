@@ -45,6 +45,7 @@ Packages under `core/` (`com.isolscross.*`): `puzzle` (encounters, grid engine, 
 ./gradlew test            # Run all Java tests
 ./gradlew lwjgl3:jar      # Build a runnable desktop jar
 ./gradlew tools:run       # Launch the Swing slice viewer (optional --args=<encounter dir>)
+./gradlew tools:generateAssets  # Regenerate UI frames, backgrounds, SFX and music (deterministic; commit the output)
 
 # Raw data (git-ignored): git clone --depth 1 https://github.com/doshea/nyt_crosswords.git data/raw/nyt_crosswords
 cd pipeline
