@@ -29,8 +29,8 @@ public final class RunEndScreen extends BaseScreen {
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        chrome.panel(s, 340, 186, 600, 420);
-        layoutOptions(W / 2 - 250, 170, 500);
+        chrome.panel(s, 340, 192, 600, 416);
+        layoutOptions(W / 2 - 250, 300, 500);
         drawOptionShapes(s);
     }
 
