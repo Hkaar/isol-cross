@@ -12,9 +12,8 @@ public class Lwjgl3Launcher {
         createApplication(args.length > 0 ? Long.parseLong(args[0]) : System.nanoTime());
     }
 
-    /** {@code -Disols.dev=true} (set by {@code gradlew lwjgl3:run}, never by the jar) marks a development build. */
     private static Lwjgl3Application createApplication(long seed) {
-        return new Lwjgl3Application(new IsolsCross(seed, Boolean.getBoolean("isols.dev")), getDefaultConfiguration());
+        return new Lwjgl3Application(new IsolsCross(seed), getDefaultConfiguration());
     }
 
     private static Lwjgl3ApplicationConfiguration getDefaultConfiguration() {

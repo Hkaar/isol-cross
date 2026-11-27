@@ -29,25 +29,4 @@ class BestRecordsTest {
         assertFalse(higher.newDepth());
         assertTrue(higher.newScore());
     }
-
-    @Test
-    void recordsPersistThroughTheStore() {
-        var store = new RecordStore() {
-            String json;
-
-            @Override
-            public String load() {
-                return json;
-            }
-
-            @Override
-            public void save(String json) {
-                this.json = json;
-            }
-        };
-        assertEquals(BestRecords.NONE, BestRecords.load(store));
-        new BestRecords(7, 2310).save(store);
-        assertEquals(new BestRecords(7, 2310), BestRecords.load(store));
-        assertEquals(BestRecords.NONE, BestRecords.fromJson(""));
-    }
 }

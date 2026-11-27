@@ -224,6 +224,7 @@ class CombatHintsTest {
         enter(cm, "AB", "XY");
         clock.advance(7.5);
         var events = enter(cm, "AB", "AB");
-        assertEquals(new CombatEvent.WordTimed(slot(cm, "AB"), 7.5, 1, 0), events.get(1));
+        assertEquals(new CombatEvent.WordTimed(cm.puzzle().encounter().puzzleId(), slot(cm, "AB"), 7.5, 1, 0, false),
+                events.get(1));
     }
 }

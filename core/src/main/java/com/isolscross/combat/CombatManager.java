@@ -257,8 +257,8 @@ public final class CombatManager {
             int applied = fire(s, amount);
             events.add(new CombatEvent.WordCompleted(s, amount, applied, c.crossings(), c.autoCompleted(),
                     critical, swift));
-            events.add(new CombatEvent.WordTimed(s, now - solveAnchor, puzzle.wrongGuesses(s),
-                    puzzle.hintsUsed(s)));
+            events.add(new CombatEvent.WordTimed(puzzle.encounter().puzzleId(), s, now - solveAnchor,
+                    puzzle.wrongGuesses(s), puzzle.hintsUsed(s), swift));
             passives.onWordComplete(new CompletedWord(s, amount, critical, c.autoCompleted()), target);
         }
         if (submitted) {

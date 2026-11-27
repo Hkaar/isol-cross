@@ -27,12 +27,12 @@ import com.isolscross.puzzle.Direction;
 import com.isolscross.puzzle.GridGeometry;
 import com.isolscross.puzzle.PuzzleEngine;
 import com.isolscross.puzzle.Slot;
+import com.isolscross.save.RecordStore;
 import com.isolscross.ui.art.SpriteNames;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Combat: crossword grid, clues, enemy portrait and counter, hazards, potions, skills and
@@ -263,7 +263,7 @@ public final class CombatScreen extends BaseScreen {
             case DEFEAT -> {
                 clearOptions();
                 endTutorial();
-                if (!practice) game.loseRun();
+                if (!practice) game.loseRun(foe.id());
                 addOption(t("continue"), true, practice ? game::showMenu : game::endRun);
                 preselect(0);
             }
@@ -382,10 +382,10 @@ public final class CombatScreen extends BaseScreen {
                 case CombatEvent.HintClue h -> push(t("log.hintClue", label(h.slot())));
                 case CombatEvent.HintFailed f -> push(t("log.hintFailed." + f.reason()));
                 case CombatEvent.WordTimed w -> {
-                    if (game.devBuild) {
-                        Gdx.app.log("SolveTime", String.format(Locale.ROOT, "%s %d-%s %.1fs wrong=%d hints=%d",
-                                shownPuzzle.encounter().puzzleId(), w.slot().number(), w.slot().direction(),
-                                w.seconds(), w.wrongGuesses(), w.hints()));
+                    if (!practice) {
+                        game.recordSolve(new RecordStore.SolveEntry(game.run().floor(), w.puzzleId(),
+                                w.slot().direction(), w.slot().number(), w.seconds(), w.wrongGuesses(), w.hints(),
+                                w.swift()));
                     }
                 }
                 case CombatEvent.Victory v -> push(t("end.victory", enemyName()));

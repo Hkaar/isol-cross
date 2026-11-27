@@ -12,8 +12,9 @@ public sealed interface CombatEvent {
     record WordCompleted(Slot slot, int amount, int applied, int crossings, boolean autoCompleted, boolean critical,
                          boolean swift) implements CombatEvent {}
 
-    /** Pacing data for every completed word (spec §3.8), logged only by development builds. */
-    record WordTimed(Slot slot, double seconds, int wrongGuesses, int hints) implements CombatEvent {}
+    /** Pacing data for every completed word (spec §3.8), logged to the local solve log by every build. */
+    record WordTimed(String puzzleId, Slot slot, double seconds, int wrongGuesses, int hints, boolean swift)
+            implements CombatEvent {}
 
     record WordWrong(Slot slot) implements CombatEvent {}
 

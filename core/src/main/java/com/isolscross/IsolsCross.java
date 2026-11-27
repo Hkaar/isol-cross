@@ -17,9 +17,7 @@ import com.isolscross.items.ItemRules;
 import com.isolscross.items.SkillId;
 import com.isolscross.map.MapNode;
 import com.isolscross.puzzle.ClueBank;
-import com.isolscross.puzzle.Encounter;
-import com.isolscross.puzzle.EncounterLoader;
-import com.isolscross.puzzle.EncounterValidator;
+import com.isolscross.puzzle.ContentStore;
 import com.isolscross.run.DifficultyLevel;
 import com.isolscross.run.EncounterLibrary;
 import com.isolscross.run.RunRules;
@@ -47,14 +45,15 @@ import com.isolscross.ui.ShopScreen;
 import com.isolscross.ui.SkillChoiceScreen;
 import com.isolscross.ui.UiSkin;
 import com.isolscross.ui.art.Sprites;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 
 public class IsolsCross extends Game {
-    private static final String ENCOUNTER_DIR = "data/encounters/";
-    private static final String RECORDS_KEY = "records";
-
-    public final boolean devBuild;
     public SpriteBatch batch;
     public ShapeRenderer shapes;
     public Fonts fonts;
@@ -68,7 +67,8 @@ public class IsolsCross extends Game {
     public ItemRules itemRules;
     public ClueBank clueBank;
     public EnemyRoster roster;
-    private List<Encounter> encounters;
+    private ContentStore content;
+    private RecordStore records;
     private String tutorialEnemy;
     private String tutorialPuzzle;
     private Preferences saves;
@@ -82,14 +82,15 @@ public class IsolsCross extends Game {
     private boolean tutorialPending;
     private boolean practice;
     private boolean runLost;
+    /** The live run's row in player.db. */
+    private long runId;
+    /** Solves of the combat in progress; written once its outcome is final, since a resumed combat replays. */
+    private final List<RecordStore.SolveEntry> pendingSolves = new ArrayList<>();
+    private BestRecords.Update runUpdate;
 
-    /**
-     * @param firstSeed seed for the first new run; each later new run uses the next seed.
-     * @param devBuild development build: logs solve times (spec §3.8).
-     */
-    public IsolsCross(long firstSeed, boolean devBuild) {
+    /** @param firstSeed seed for the first new run; each later new run uses the next seed. */
+    public IsolsCross(long firstSeed) {
         this.seed = firstSeed;
-        this.devBuild = devBuild;
     }
 
     @Override
@@ -116,12 +117,12 @@ public class IsolsCross extends Game {
         runRules = RunRules.parse(read("data/run.json"));
         itemRules = ItemRules.parse(read("data/items.json"));
         roster = new EnemyRoster(GameData.parseEnemies(read("data/enemies.json")));
-        var clueFile = Gdx.files.internal("data/clue_bank.json");
-        clueBank = clueFile.exists() ? ClueBank.parse(clueFile.readString("UTF-8")) : ClueBank.EMPTY;
+        content = ContentStore.open(contentFile());
+        clueBank = new ClueBank(content::clues);
+        records = RecordStore.open(Gdx.files.external(".isols-cross/player.db").file().toPath(), Clock.systemUTC());
         var tutorial = new JsonReader().parse(read("data/tutorial.json"));
         tutorialEnemy = tutorial.getString("enemy");
         tutorialPuzzle = tutorial.getString("puzzle_id");
-        encounters = loadEncounters();
         showMenu();
     }
 
@@ -140,25 +141,26 @@ public class IsolsCross extends Game {
     /** Back to the title menu. A live run is saved to its slot first, then closed so nothing re-saves it. */
     public void showMenu() {
         saveIfActive();
+        pendingSolves.clear();
         run = null;
         activeSlot = 0;
         switchTo(new MainMenuScreen(this));
-    }
-
-    /** Best records are kept per difficulty level (spec §4.4). */
-    private RecordStore recordStore(DifficultyLevel level) {
-        var key = RECORDS_KEY + "." + level.name();
-        return new RecordStore() {
-            @Override public String load() { return saves.getString(key, null); }
-            @Override public void save(String json) { saves.putString(key, json).flush(); }
-        };
     }
 
     public SaveSlots.Info slotInfo(int slot) {
         return saveSlots.info(slot);
     }
 
+    /** Deleting a slot abandons its run: the run row is completed with what the save held (spec §5.6). */
     public void deleteSave(int slot) {
+        var info = saveSlots.info(slot);
+        int floor = 0;
+        int score = 0;
+        if (info.status() == SaveSlots.Info.Status.RUN) {
+            floor = info.run().floor();
+            score = RunState.restore(info.run(), runRules).finalScore();
+        }
+        records.abandonRun(slot, floor, score);
         saveSlots.store(slot).delete();
     }
 
@@ -181,12 +183,13 @@ public class IsolsCross extends Game {
         switchTo(new RecordsScreen(this));
     }
 
+    /** Best records are kept per difficulty level (spec §4.4). */
     public void clearRecords() {
-        for (var level : DifficultyLevel.values()) BestRecords.NONE.save(recordStore(level));
+        records.clearCompletedRuns();
     }
 
     public BestRecords records(DifficultyLevel level) {
-        return BestRecords.load(recordStore(level));
+        return records.bestRecords(level);
     }
 
     private void autosave() {
@@ -205,8 +208,9 @@ public class IsolsCross extends Game {
         run = new RunState(seed, runRules, balance.maxHp(), level);
         practice = false;
         runLost = false;
+        runId = records.beginRun(activeSlot, level, seed);
         seed++;
-        library = new EncounterLibrary(encounters, run);
+        library = new EncounterLibrary(content, run);
         tutorialPending = !settings.tutorialDone();
         switchTo(new SkillChoiceScreen(this));
     }
@@ -223,7 +227,7 @@ public class IsolsCross extends Game {
             run = RunSave.load(saveSlots.store(slot), runRules);
         } catch (IllegalArgumentException unreadable) {
             // A save from an older version (or a damaged one) can't be resumed.
-            saveSlots.store(slot).delete();
+            deleteSave(slot);
             showMenu();
             return;
         }
@@ -233,7 +237,9 @@ public class IsolsCross extends Game {
             showMenu();
             return;
         }
-        library = new EncounterLibrary(encounters, run);
+        library = new EncounterLibrary(content, run);
+        // Saves that predate player.db have no run row; seed 0 means unknown.
+        runId = records.openRunId(slot).orElseGet(() -> records.beginRun(slot, run.difficulty().level(), 0));
         tutorialPending = !settings.tutorialDone() && run.nodesCleared() == 0;
         if (run.inNode()) openNode(run.current());
         else showMap();
@@ -244,7 +250,7 @@ public class IsolsCross extends Game {
         run = new RunState(seed, runRules, balance.maxHp(), DifficultyLevel.NORMAL);
         practice = true;
         runLost = false;
-        library = new EncounterLibrary(encounters, run);
+        library = new EncounterLibrary(content, run);
         library.pinNext(tutorialPuzzle);
         var foe = roster.spawn(tutorialEnemy, run.rng());
         switchTo(new CombatScreen(this, foe, true, true));
@@ -276,6 +282,7 @@ public class IsolsCross extends Game {
     }
 
     public void startCombat(EnemyTier tier) {
+        pendingSolves.clear();
         boolean tutorial = tutorialPending && tier == EnemyTier.STANDARD;
         Foe foe;
         if (tutorial) {
@@ -297,6 +304,7 @@ public class IsolsCross extends Game {
     public void finishNode() {
         run.completeNode();
         autosave();
+        flushSolves();
         showMap();
     }
 
@@ -306,21 +314,36 @@ public class IsolsCross extends Game {
         run.completeNode();
         run.advanceFloor();
         autosave();
+        flushSolves();
         showMap();
     }
 
-    /** Death is final the moment it happens: the save is deleted so quitting can't undo it. */
-    public void loseRun() {
+    /** Buffers a solved word; it reaches the solve log when the combat's outcome is final. */
+    public void recordSolve(RecordStore.SolveEntry solve) {
+        pendingSolves.add(solve);
+    }
+
+    private void flushSolves() {
+        if (pendingSolves.isEmpty()) return;
+        records.logSolves(runId, pendingSolves);
+        pendingSolves.clear();
+    }
+
+    /**
+     * Death is final the moment it happens: the run row is completed and the save deleted, so quitting
+     * can't undo it. {@code causeOfDeath} is the killer's enemy id.
+     */
+    public void loseRun(String causeOfDeath) {
         runLost = true;
+        var before = records.bestRecords(run.difficulty().level());
+        records.completeRun(runId, run.floor(), run.finalScore(), causeOfDeath, pendingSolves);
+        pendingSolves.clear();
+        runUpdate = before.update(run.floor(), run.finalScore());
         saveSlots.store(activeSlot).delete();
     }
 
     public void endRun() {
-        loseRun();
-        var level = run.difficulty().level();
-        var update = records(level).update(run.floor(), run.finalScore());
-        update.records().save(recordStore(level));
-        switchTo(new RunEndScreen(this, update));
+        switchTo(new RunEndScreen(this, runUpdate));
     }
 
     /** A live run (not a practice fight, not lost, starting skill chosen) is saved; anything else isn't. */
@@ -345,27 +368,32 @@ public class IsolsCross extends Game {
         return Gdx.files.internal(path).readString("UTF-8");
     }
 
-    /** Reads every encounter listed in assets.txt (works from the jar, where directories can't be listed). */
-    private static List<Encounter> loadEncounters() {
-        var out = new ArrayList<Encounter>();
-        for (var line : read("assets.txt").split("\n")) {
-            var path = line.strip();
-            if (!path.startsWith(ENCOUNTER_DIR) || !path.endsWith(".json")) continue;
-            var e = EncounterLoader.parse(read(path));
-            var issues = EncounterValidator.validate(e);
-            if (!issues.isEmpty()) throw new IllegalStateException("Invalid encounter " + path + ": " + issues);
-            out.add(e);
+    /**
+     * content.db as a real file: the assets folder in development, a temp copy when the game runs from
+     * the jar (SQLite can't open a jar entry).
+     */
+    private static Path contentFile() {
+        var handle = Gdx.files.internal("data/content.db");
+        if (handle.file().isFile()) return handle.file().toPath();
+        if (handle.exists()) {
+            try (var in = handle.read()) {
+                var temp = Files.createTempFile("isols-content", ".db");
+                temp.toFile().deleteOnExit();
+                Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
+                return temp;
+            } catch (IOException e) {
+                throw new IllegalStateException("content.db could not be extracted", e);
+            }
         }
-        if (out.isEmpty()) {
-            throw new IllegalStateException("No encounters under assets/" + ENCOUNTER_DIR
-                    + "; run the pipeline (cd pipeline && uv run python -m isols_pipeline)");
-        }
-        return out;
+        throw new IllegalStateException(
+                "Missing assets/data/content.db; run the pipeline (cd pipeline && uv run python -m isols_pipeline)");
     }
 
     @Override
     public void dispose() {
         saveIfActive();
+        records.close();
+        content.close();
         if (getScreen() != null) getScreen().dispose();
         audio.dispose();
         sprites.dispose();
