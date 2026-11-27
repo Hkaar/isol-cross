@@ -40,11 +40,11 @@ public final class CombatScreen extends BaseScreen {
     private static final float GRID_X = 32;
     private static final float GRID_Y = 150;
     private static final float GRID_W = 560;
-    private static final float GRID_H = 530;
+    private static final float GRID_H = 520;
     private static final float RIGHT_X = 624;
     private static final float RIGHT_W = 624;
-    private static final float ENEMY_X = RIGHT_X + 112;
-    private static final float ENEMY_W = RIGHT_W - 112;
+    private static final float ENEMY_X = RIGHT_X + 144;
+    private static final float ENEMY_W = RIGHT_W - 144;
     private static final float CLUES_TOP = 560;
     private static final float CLUES_BOTTOM = 262;
     private static final int LOG_LINES = 7;
@@ -119,6 +119,26 @@ public final class CombatScreen extends BaseScreen {
         rebuildActions();
     }
 
+    @Override
+    protected boolean arrowNav() {
+        return combat.outcome() != Outcome.ONGOING;
+    }
+
+    @Override
+    protected String topBarInfo() {
+        return practice ? t("hud.practice") : t("hud.grid", gridNumber);
+    }
+
+    @Override
+    protected int shownHp() {
+        return combat.playerHp();
+    }
+
+    @Override
+    protected int shownMaxHp() {
+        return combat.balance().maxHp();
+    }
+
     private void tipGridHazards() {
         var p = combat.puzzle();
         for (int r = 0; r < p.rows(); r++) {
@@ -180,6 +200,7 @@ public final class CombatScreen extends BaseScreen {
                 endTutorial();
                 if (!practice) game.loseRun();
                 addOption(t("continue"), true, practice ? game::showMenu : game::endRun);
+                preselect(0);
             }
         }
     }
@@ -204,12 +225,14 @@ public final class CombatScreen extends BaseScreen {
         if (practice) {
             resultText = t("tutorial.done");
             addOption(t("continue"), true, game::showMenu);
+            preselect(0);
             return;
         }
         var run = game.run();
         if (foe.isBoss()) {
             resultText = t("reward.descend", run.floor() + 1);
             addOption(t("continue"), true, game::finishFloor);
+            preselect(0);
             return;
         }
         run.recordDefeat(foe.tier());
@@ -231,6 +254,7 @@ public final class CombatScreen extends BaseScreen {
         resultText = sb.toString();
         game.audio.play(Audio.Sfx.GOLD);
         addOption(t("continue"), true, game::finishNode);
+        preselect(0);
     }
 
     private void report(List<CombatEvent> events) {
@@ -296,8 +320,8 @@ public final class CombatScreen extends BaseScreen {
 
     /** Sounds, floating numbers, hit flashes, and screen shake for one event. */
     private void feedback(CombatEvent e) {
-        float enemyX = ENEMY_X + ENEMY_W - 70;
-        float enemyY = 650;
+        float enemyX = RIGHT_X + 48;
+        float enemyY = 660;
         float playerX = GRID_X + 470;
         float playerY = 150;
         switch (e) {
@@ -470,7 +494,7 @@ public final class CombatScreen extends BaseScreen {
         if (combat.outcome() == Outcome.ONGOING) {
             for (int i = 0; i < opts.size(); i++) opts.get(i).bounds().set(GRID_X + i * (BUTTON_W + 6), 8, BUTTON_W, 50);
         } else {
-            layoutOptions(W / 2 - 200, 260, 400);
+            layoutOptions(W / 2 - 150, 290, 300);
         }
     }
 
@@ -550,15 +574,13 @@ public final class CombatScreen extends BaseScreen {
                 }
             }
         }
-        var active = p.activeSlot();
-        for (var row : clueRows) {
-            var b = row.bounds();
-            if (row.slot().equals(active)) game.skin.draw(game.batch, UiSkin.BUTTON_ACTIVE, b.x, b.y, b.width, b.height);
-        }
     }
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
+        chrome.panel(s, RIGHT_X - 8, 268, RIGHT_W + 16, 298);
+        chrome.panel(s, RIGHT_X - 8, 218, RIGHT_W + 16, 46);
+        if (tutorial == null) chrome.panel(s, RIGHT_X - 8, 66, RIGHT_W + 16, 148);
         drawGrid(s);
         drawBars(s);
         drawClueShapes(s);
@@ -573,7 +595,7 @@ public final class CombatScreen extends BaseScreen {
         if (!game.skin.has(UiSkin.GRID_FRAME)) {
             // Frame drawn as four strips so the cell patterns underneath stay visible.
             Hud.outline(s, left - 6, top - p.rows() * cell - 6, p.cols() * cell + 12, p.rows() * cell + 12, 6,
-                    Palette.PANEL);
+                    Palette.FRAME);
         }
         for (int r = 0; r < p.rows(); r++) {
             for (int c = 0; c < p.cols(); c++) {
@@ -626,25 +648,28 @@ public final class CombatScreen extends BaseScreen {
     private void drawBars(ShapeRenderer s) {
         var b = combat.balance();
         Hud.bar(s, GRID_X, 104, GRID_W, 24, (float) combat.playerHp() / b.maxHp(), Palette.HP);
+        if (combat.shield() > 0) {
+            s.setColor(Palette.SHIELD);
+            s.rect(GRID_X, 124, GRID_W * Math.min(1f, combat.shield() / (float) b.maxHp()), 4);
+        }
         if (playerFlash > 0) {
             s.setColor(1, 1, 1, playerFlash / HIT_FLASH_SECONDS * 0.6f);
             s.rect(GRID_X, 104, GRID_W, 24);
         }
         float segW = GRID_W / b.manaCap();
         for (int i = 0; i < b.manaCap(); i++) {
-            s.setColor(i < combat.mana() ? Palette.FAITH : Palette.BAR_BACK);
-            s.rect(GRID_X + i * segW + 1, 70, segW - 2, 24);
+            Hud.segment(s, GRID_X + i * segW + 1, 70, segW - 2, 24, i < combat.mana(), Palette.FAITH);
         }
-        Hud.bar(s, ENEMY_X, 618, ENEMY_W, 24, (float) combat.enemyHp() / combat.enemyMaxHp(), Palette.HP);
+        Hud.bar(s, ENEMY_X, 568, ENEMY_W, 24, (float) combat.enemyHp() / combat.enemyMaxHp(), Palette.HP);
         // Counter pips: filled = moves left before the enemy acts.
         int interval = foe.isBoss() ? foe.phases().get(combat.phase() - 1).interval() : foe.interval();
         for (int i = 0; i < interval; i++) {
-            float cx = RIGHT_X + RIGHT_W - 10 - i * 26;
+            float cx = RIGHT_X + RIGHT_W - 10 - i * 22;
             s.setColor(Palette.BAR_BACK);
-            s.circle(cx, 596, 10, 20);
+            s.circle(cx, 602, 8, 20);
             if (i < combat.counter()) {
                 s.setColor(Palette.ACTIVE);
-                s.circle(cx, 596, 7, 20);
+                s.circle(cx, 602, 5, 20);
             }
         }
     }
@@ -655,7 +680,7 @@ public final class CombatScreen extends BaseScreen {
         for (var row : clueRows) {
             var b = row.bounds();
             if (row.slot().equals(active)) {
-                s.setColor(Palette.PANEL);
+                s.setColor(Palette.EDGE_LIGHT);
                 s.rect(b.x, b.y, b.width, b.height);
                 s.setColor(Palette.ACTIVE);
                 s.rect(b.x, b.y, 4, b.height);
@@ -665,17 +690,21 @@ public final class CombatScreen extends BaseScreen {
 
     @Override
     protected void drawText() {
+        var active = combat.puzzle().activeSlot();
+        for (var row : clueRows) {
+            var b = row.bounds();
+            if (row.slot().equals(active)) game.skin.draw(game.batch, UiSkin.BUTTON_ACTIVE, b.x, b.y, b.width, b.height);
+        }
         drawGridIcons();
         barDecor(GRID_X, 104, GRID_W, 24, SpriteNames.ICON_HP);
         barDecor(GRID_X, 70, GRID_W, 24, SpriteNames.ICON_FAITH);
-        barDecor(ENEMY_X, 618, ENEMY_W, 24, null);
+        barDecor(ENEMY_X, 568, ENEMY_W, 24, null);
         for (var row : clueRows) {
             var r = row.bounds();
             SlotArt.icon(game.batch, game.sprites, row.slot().type(), r.x + 20, r.y + r.height - 12, 16);
         }
-        var active = combat.puzzle().activeSlot();
         if (active != null && combat.outcome() == Outcome.ONGOING) {
-            SlotArt.icon(game.batch, game.sprites, active.type(), RIGHT_X + 12, 240, 16);
+            SlotArt.icon(game.batch, game.sprites, active.type(), RIGHT_X + 12, 241, 16);
         }
         drawGridText();
         drawHudText();
@@ -711,37 +740,29 @@ public final class CombatScreen extends BaseScreen {
                 }
             }
         }
-        text(game.fonts.small, Palette.TEXT_DIM, t("help"), GRID_X, H - 12);
-        var right = practice ? t("hud.practice") : t("hud.floor", game.run().floor()) + "   " + t("hud.grid", gridNumber);
-        game.fonts.small.draw(game.batch, right, RIGHT_X, H - 12, RIGHT_W, Align.right, false);
     }
 
     private void drawHudText() {
         var b = combat.balance();
         var body = game.fonts.body;
-        text(body, Palette.TEXT, t("hud.hp", combat.playerHp(), b.maxHp()), GRID_X + 26, 124);
-        text(body, Palette.TEXT, t("hud.faith", combat.mana(), b.manaCap()), GRID_X + 26, 90);
+        barLabel(body, t("topbar.hp", combat.playerHp(), b.maxHp()), GRID_X, 104, GRID_W, 24);
+        barLabel(body, t("hud.faith", combat.mana(), b.manaCap()), GRID_X, 70, GRID_W, 24);
         if (combat.shield() > 0) {
-            game.sprites.draw(game.batch, SpriteNames.ICON_SHIELD, GRID_X + 300, 108, 1);
-            text(body, Palette.TEXT, t("hud.shield", combat.shield()), GRID_X + 320, 124);
+            game.sprites.draw(game.batch, SpriteNames.ICON_SHIELD, GRID_X + GRID_W - 64, 108, 1);
+            text(body, Palette.TEXT, Integer.toString(combat.shield()), GRID_X + GRID_W - 44, 124);
         }
-        game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, GRID_X + 380, 74, 1);
-        text(body, Palette.TEXT, t("hud.gold", game.run().gold()), GRID_X + 400, 90);
 
         var portrait = foe.isBoss() ? SpriteNames.enemy(foe.id(), combat.phase()) : SpriteNames.enemy(foe.id());
         if (enemyFlash > 0) game.batch.setColor(1f, 0.35f, 0.35f, 1f);
-        game.sprites.draw(game.batch, portrait, RIGHT_X, 588, 3);
+        game.sprites.draw(game.batch, portrait, RIGHT_X, 572, 3);
         game.batch.setColor(Color.WHITE);
-        var name = enemyName();
-        text(game.fonts.large, Palette.TEXT, name, ENEMY_X, 696);
+        text(game.fonts.large, Palette.TEXT, enemyName(), ENEMY_X, 664);
         var trait = foe.isBoss() ? t("hud.trial", combat.phase(), combat.phaseCount()) + " - " + traitText() : traitText();
-        textWrapped(game.fonts.small, Palette.TEXT_DIM, trait + "  " + t("hud.attack", combat.enemyDamage()), ENEMY_X,
-                664, ENEMY_W);
-        var bodyFont = game.fonts.body;
-        bodyFont.setColor(Palette.TEXT);
-        bodyFont.draw(game.batch, t("hud.enemyHp", combat.enemyHp(), combat.enemyMaxHp()), ENEMY_X, 638, ENEMY_W,
-                Align.center, false);
-        text(body, Palette.TEXT, counterText(), ENEMY_X, 604);
+        textWrapped(game.fonts.small, Palette.TEXT_DIM, trait, ENEMY_X, 634, ENEMY_W);
+        SlotArt.icon(game.batch, game.sprites, ActionType.ATTACK, ENEMY_X + 8, 602, 16);
+        text(body, Palette.HP, Integer.toString(combat.enemyDamage()), ENEMY_X + 24, 610);
+        text(game.fonts.small, Palette.TEXT, counterText(), ENEMY_X + 88, 606);
+        barLabel(body, t("hud.enemyHp", combat.enemyHp(), combat.enemyMaxHp()), ENEMY_X, 568, ENEMY_W, 24);
 
         drawPreview();
         for (var p : popups) {
@@ -797,12 +818,12 @@ public final class CombatScreen extends BaseScreen {
             text = t("preview", label(slot), t("action." + slot.type()), combat.preview(slot), t("unit." + slot.type()));
             if (p.crossesCritical(slot)) text += " " + t("preview.critical");
         }
-        text(game.fonts.body, Palette.TEXT, text, RIGHT_X + 30, 248);
+        text(game.fonts.body, Palette.TEXT, text, RIGHT_X + 30, 257);
         int crossings = p.solvedCells(slot);
         String detail = !p.isSolved(slot) && crossings > 0
                 ? t("preview.crossings", crossings)
                 : t(p.canSubmit() ? "preview.ready" : "preview.notReady");
-        text(game.fonts.small, Palette.TEXT_DIM, detail, RIGHT_X + 30, 224);
+        text(game.fonts.small, Palette.TEXT_DIM, detail, RIGHT_X + 30, 234);
     }
 
     private void drawClueText() {
@@ -823,18 +844,25 @@ public final class CombatScreen extends BaseScreen {
             return;
         }
         var s = game.shapes;
+        boolean won = combat.outcome() == Outcome.VICTORY;
+        var title = won ? t("end.victory", enemyName()) : t("end.defeat");
+        glyphs.setText(game.fonts.large, title);
+        float bannerW = glyphs.width + 96;
         Gdx.gl.glEnable(GL20.GL_BLEND);
         s.begin(ShapeRenderer.ShapeType.Filled);
         s.setColor(Palette.OVERLAY);
         s.rect(0, 0, W, H);
+        chrome.panel(s, 240, 230, 800, 270);
+        chrome.banner(s, W / 2, 500, bannerW, 44);
         drawOptionShapes(s);
         s.end();
         game.batch.begin();
-        boolean won = combat.outcome() == Outcome.VICTORY;
-        textCentered(game.fonts.title, Palette.TEXT, won ? t("end.victory", enemyName()) : t("end.defeat"), H / 2 + 110);
+        chrome.flush(game.batch);
+        game.fonts.large.setColor(Palette.PARCHMENT_INK);
+        game.fonts.large.draw(game.batch, title, 0, 500 + 12, W, Align.center, false);
         if (won) {
-            glyphs.setText(game.fonts.body, resultText, Palette.ACTIVE, W - 200, Align.center, true);
-            game.fonts.body.draw(game.batch, glyphs, 100, H / 2 + 50);
+            glyphs.setText(game.fonts.body, resultText, Palette.ACTIVE, 740, Align.center, true);
+            game.fonts.body.draw(game.batch, glyphs, (W - 740) / 2, 466);
         }
         drawOptionText();
         game.batch.end();
@@ -849,11 +877,10 @@ public final class CombatScreen extends BaseScreen {
         float y = 210 - h;
         Gdx.gl.glEnable(GL20.GL_BLEND);
         s.begin(ShapeRenderer.ShapeType.Filled);
-        s.setColor(Palette.OVERLAY);
-        s.rect(x, y, w, h);
-        Hud.outline(s, x, y, w, h, 3, Palette.ACTIVE);
+        chrome.panel(s, x, y, w, h, Palette.ACTIVE);
         s.end();
         game.batch.begin();
+        chrome.flush(game.batch);
         game.fonts.body.draw(game.batch, glyphs, x + 16, y + h - 16);
         text(game.fonts.small, Palette.TEXT_DIM, t("tutorial.skip"), x + 16, y + 18);
         game.batch.end();
