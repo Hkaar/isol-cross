@@ -14,6 +14,7 @@ import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.badlogic.gdx.scenes.scene2d.utils.ScissorStack;
 import com.isolscross.IsolsCross;
 import com.isolscross.items.EquipSlot;
 import com.isolscross.ui.art.SpriteNames;
@@ -275,6 +276,11 @@ abstract class BaseScreen extends ScreenAdapter {
             }
 
             @Override
+            public boolean scrolled(float amountX, float amountY) {
+                return overlay == Overlay.NONE && tips.isEmpty() && onScroll(amountY);
+            }
+
+            @Override
             public boolean mouseMoved(int screenX, int screenY) {
                 if (!tips.isEmpty()) return false;
                 viewport.unproject(touch.set(screenX, screenY));
@@ -352,6 +358,57 @@ abstract class BaseScreen extends ScreenAdapter {
     protected boolean onKeyDown(int keycode) { return false; }
     protected boolean onKeyTyped(char character) { return false; }
     protected boolean onTouch(float x, float y) { return false; }
+
+    /** Mouse wheel; positive {@code amountY} means the wheel was turned toward the user. */
+    protected boolean onScroll(float amountY) { return false; }
+
+    /** The pointer in virtual coordinates, as of the start of this frame. */
+    protected Vector2 pointer() { return mouse; }
+
+    private final Rectangle clipArea = new Rectangle();
+    private final Rectangle clipScissor = new Rectangle();
+    /** False when the last clip had zero area (minimized window), so nothing was pushed and nothing may be popped. */
+    private boolean clipPushed;
+
+    /** Restricts drawing to a virtual-coordinate rect until {@link #endClip}; flushes the open renderer first. Clips don't nest. */
+    protected void beginClip(ShapeRenderer s, float x, float y, float w, float h) {
+        s.flush();
+        pushClip(x, y, w, h);
+    }
+
+    protected void endClip(ShapeRenderer s) {
+        s.flush();
+        popClip();
+    }
+
+    protected void beginClip(float x, float y, float w, float h) {
+        game.batch.flush();
+        pushClip(x, y, w, h);
+    }
+
+    protected void endClip() {
+        game.batch.flush();
+        popClip();
+    }
+
+    private void pushClip(float x, float y, float w, float h) {
+        clipArea.set(x, y, w, h);
+        ScissorStack.calculateScissors(
+                viewport.getCamera(),
+                viewport.getScreenX(),
+                viewport.getScreenY(),
+                viewport.getScreenWidth(),
+                viewport.getScreenHeight(),
+                game.batch.getTransformMatrix(),
+                clipArea,
+                clipScissor);
+        clipPushed = ScissorStack.pushScissors(clipScissor);
+    }
+
+    private void popClip() {
+        if (clipPushed) ScissorStack.popScissors();
+        clipPushed = false;
+    }
 
     @Override
     public void resize(int width, int height) {
