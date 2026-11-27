@@ -2,8 +2,6 @@
 
 Guidance for AI coding agents working in this repository. The full product spec lives at `docs/SPEC.md` and is the source of truth for game rules. If this file and the spec disagree, follow the spec and flag the mismatch.
 
-Additional code conventions live in `docs/CONVENTIONS.md`; follow them too.
-
 ## Project Overview
 
 Isol's Cross is a single-player roguelike dungeon crawler where combat is a crossword. Each solved word fires an action based on its type: **ATTACK** (damage), **RECOVER** (heal HP), or **MANA** (resource for skills). The MVP is **Infinite Mode**: endless floors of a branching map, each harder than the last, until the player dies.
@@ -18,6 +16,7 @@ The narrative Campaign, online leaderboards, meta-progression, daily challenges,
 | Game | Java + libGDX (desktop, LWJGL3 backend) |
 | Developer tools | Java + Swing (slice viewer) |
 | Puzzle pipeline | Python, run offline |
+| Database | SQLite, embedded: `sqlite-jdbc` in Java, built-in `sqlite3` in Python |
 | Build | Gradle (wrapper) |
 
 ## Repository Layout
@@ -29,30 +28,25 @@ core/        Game logic and rendering (libGDX, platform-independent)
 lwjgl3/      Desktop launcher
 tools/       Swing developer tools (slice viewer)
 pipeline/    Python puzzle ingestion and slicing
-assets/      Art, audio, fonts, and runtime data (balance, strings, encounters)
+assets/      Art, audio, fonts, and runtime data (balance, strings, generated content.db)
 data/raw/    Raw source puzzles (git-ignored, never committed)
 docs/        SPEC.md and other design docs
 ```
 
-Packages under `core/` (`com.isolscross.*`): `puzzle` (encounters, grid engine, clue bank), `combat` (combat manager, enemies, events), `items` (items, skills, passive hook handlers), `map` (floor DAG), `run` (run state, rewards, scaling, score, seeded RNG), `save` (autosave, best records), `ui` (screens) and `ui/art` (pixel sprites from `assets/art/*.sprite`, overridable by a same-named PNG).
+Suggested packages under `core/`: `puzzle`, `combat`, `map`, `inventory`, `shop`, `run`, `save`, `ui`.
 
 ## Commands
 
 > Confirm these against the Gradle setup and fix them here if they differ.
 
 ```bash
-./gradlew lwjgl3:run      # Run the game (one-floor run; optional --args=<seed>)
+./gradlew lwjgl3:run      # Run the game
 ./gradlew test            # Run all Java tests
 ./gradlew lwjgl3:jar      # Build a runnable desktop jar
-./gradlew tools:run       # Launch the Swing slice viewer (optional --args=<encounter dir>)
-./gradlew tools:generateAssets  # Regenerate UI frames, backgrounds, SFX and music (deterministic; commit the output)
+./gradlew tools:run       # Launch the Swing slice viewer
 
-# Raw data (git-ignored): git clone --depth 1 https://github.com/doshea/nyt_crosswords.git data/raw/nyt_crosswords
 cd pipeline
-uv run python -m pytest          # Run pipeline tests
-uv run python -m isols_pipeline  # Write assets/data/encounters/*.json + assets/data/clue_bank.json
-                                 # Targets per tier 1-4: --standard-per-tier 200 (5x5/6x6), --elite-per-tier 50 (7x7/8x8);
-                                 # --per-puzzle 1 (slices per size class per source puzzle), --seed 1, --workers <cpus>
+python -m pytest          # Run pipeline tests
 ```
 
 Run the relevant tests before finishing any task.
@@ -68,6 +62,8 @@ Run the relevant tests before finishing any task.
 | `ShopSystem` | Shop inventory and pricing |
 | `RunManager` | Floor progression and scaling, score, run summary, local best records |
 | `SaveSystem` | Autosave after each node and at floor start; seeded combat resume |
+| `ContentStore` | Read-only queries on `content.db` (grids, words, clue bank) |
+| `RecordStore` | Reads and writes `player.db` (runs, solve log, best records) |
 
 Passive effects plug in through event hooks (`onWordComplete`, `onWordFailed`, `onLetterTyped`, `onTurnStart`, `onEnemyAttack`). Add new item and relic behavior as hook handlers rather than special cases inside the combat code.
 
@@ -76,6 +72,7 @@ Passive effects plug in through event hooks (`onWordComplete`, `onWordFailed`, `
 These are easy to break accidentally. Changing any of them is a design decision: ask first, and update `docs/SPEC.md` if the change is approved.
 
 **Moves and the enemy counter**
+- The combat screen currently has skill buttons only, with no potion or hint buttons (spec §3.2); the rules below for potions, hints, and idle assist stay in the engine but are inactive.
 - Each of these decrements the enemy Action Counter by 1: submitting a word (right **or** wrong), using a skill, drinking a potion.
 - A word whose cells all become locked without being submitted (by solved crossing words, hints, or letter feedback) auto-completes. It is **not** a move and fires at 50% output.
 - Using a hint is **not** a move and costs no mana. Hints escalate per word: easier clue, then the first letter, then one random letter per hint. Charges refresh each combat and each boss phase.
@@ -107,24 +104,29 @@ Flat bonuses (e.g., Thesaurus Blade's +5) are added before any multiplier.
 - No grid repeats within a run.
 - The Floor Boss has 3 phases, each with its own HP and a fresh grid.
 - Locked cells must always unlock on their own after a set number of moves. Never make a cell's unlock depend on completing a word that passes through it; that deadlocks the grid.
+- Deadlock guard: if every unsolved word contains a Locked cell, all locks open at once (the player could otherwise have no legal move).
 
 **Runs**
 - Everything (HP, gold, potions, gear, relics, skills) carries over between floors. Mana resets each combat.
 - Equipment can be swapped any time outside combat.
 - Difficulty (five preset levels) is chosen at run start and locked for the run. Best records are kept per level.
+- Three save slots, one run each, managed from the Descents screen. A slot's save is deleted when its run ends.
 
 ## Data & Configuration
 
 - **Balance values live in data files** (e.g., `assets/data/balance.json`), never hard-coded. Starting values are in spec §9.
 - **Code uses mechanical names; players see setting names.** Keep player-facing text in a strings file (libGDX `I18NBundle`). For example, code says `mana` and `Campfire`; players see "Faith" and "Shrine." The mapping is in spec §10.3.
-- **Encounter JSON schema** (spec §5.2): `puzzle_id`, `grid_size` as `[rows, cols]`, `difficulty` (1–4), `layout` with `#` for black cells, and `clues.across` / `clues.down` entries with `number`, `row`, `col` (zero-indexed), `answer`, `clue`. No `type` field.
+- **Databases** (spec §5.6). `content.db` holds `puzzles`, `words`, and `clue_bank`; the pipeline generates it and the game opens it read-only. `player.db` holds `runs`, `solve_log`, and the `best_records` view; the game writes it in the per-user data folder. Puzzle rows never store action types.
+- All SQL lives in `ContentStore` and `RecordStore`. Always use `PreparedStatement` with bound parameters; never build SQL by string concatenation.
+- Schema changes bump `PRAGMA user_version` and ship a forward migration. Never drop or wipe player data in a migration.
+- Tests use in-memory SQLite (`jdbc:sqlite::memory:`), never the real database files.
 
 ## Randomness & Saving
 
 - Route **all** randomness through the run's seeded RNG. Never call `Math.random()` or create unseeded `Random` instances.
 - Resuming an interrupted combat must reproduce the same grid and the same random outcomes, so players can't quit to reroll a fight. Add a test whenever new randomness is introduced.
 - Read time through an injectable clock, never `System.currentTimeMillis()` or `System.nanoTime()` directly, so Swift and idle-assist timing can be tested.
-- Development builds log seconds per word, wrong guesses, and hints used for every solved word (spec §3.8). Keep this logging out of release builds.
+- Every solved word is logged to `solve_log` in `player.db`: seconds, wrong guesses, hints used, and whether Swift applied (spec §3.8). This data stays local and is never sent anywhere.
 
 ## Puzzle Pipeline Rules
 
@@ -139,9 +141,9 @@ A slice is valid only if all of these hold, and each needs a test:
 ## Licensing — Hard Rules
 
 The MVP prototypes with NYT crossword data, which is copyrighted.
-- Never commit raw NYT data or generated NYT slices to a public repository. Keep them under `data/raw/` and other git-ignored paths.
+- Never commit raw NYT data or generated NYT slices to a public repository. Keep them under `data/raw/` and other git-ignored paths, including `assets/data/content.db`.
 - Never bundle NYT-derived content in a build intended for distribution.
-- The release pipeline (spec §5.5) replaces this content with generated grids and WordNet or original clues. Keep the encounter schema identical so the game code doesn't change.
+- The release pipeline (spec §5.5) replaces this content with generated grids and WordNet or original clues. Keep the `content.db` schema identical so the game code doesn't change.
 
 All art, sound, and UI are original. Don't add third-party assets, fonts, or libraries without checking that their license allows commercial use, and note the license in the PR.
 

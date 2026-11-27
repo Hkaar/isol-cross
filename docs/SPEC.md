@@ -1,6 +1,6 @@
 # Isol's Cross — Product Specification
 
-**Working title:** Isol's Cross (formerly "Crossword RPG") · **Status:** Draft v1.9 · **Genre:** Roguelike dungeon crawler / word-puzzle RPG · **Scope:** Single-player 2D MVP
+**Working title:** Isol's Cross (formerly "Crossword RPG") · **Status:** Draft v2.0 · **Genre:** Roguelike dungeon crawler / word-puzzle RPG · **Scope:** Single-player 2D MVP
 
 ---
 
@@ -22,6 +22,7 @@ Isol's Cross is a single-player roguelike dungeon crawler in which combat is pla
 
 - **Platform:** Java desktop. The game is built with **libGDX**; internal developer tools (e.g., the slice viewer, §5.4) are built with **Swing**.
 - **Assets:** All art, sound, and UI assets are original, built in-house.
+- **Data:** Two local, embedded SQLite databases: one for puzzle content, one for player history (§5.6).
 - **Audience:** Fans of deckbuilding roguelikes (*Slay the Spire*) and word-combat games (*Bookworm Adventures*, *Letter Quest*).
 
 ### 1.4 MVP Success Criteria
@@ -64,6 +65,7 @@ Isol's Cross is a single-player roguelike dungeon crawler in which combat is pla
   - Submitting a word, whether right or wrong.
   - Using an active skill.
   - Drinking a potion.
+- **Action row.** The combat screen has a bottom row of skill buttons only; there are no potion or hint buttons, so potions and hints cannot be used during combat. The engine rules for them (§3.8 idle assist, §4.2 potions, §4.7 hints) are kept but unreachable from the UI. Systems that now do nothing in a fight: shop and drop potions, hint charges, and idle assist. Whether to remove, rework, or restore them is open.
 - **What doesn't count.** Using a hint (§4.7) and auto-completing a word are never moves.
 - **Submitting a word.** A word is submitted when the player fills its last empty cell and confirms (Enter). Correct words lock their letters and fire their action. On an incorrect word, letters in the right position lock in place (per-letter feedback) and the rest clear, so every guess makes progress.
 - **Brain Freeze (wrong guess).** Besides costing a move with no action, a wrong guess *may* trigger a random event. By default nothing happens; the chance and the event pool come from three sources:
@@ -123,9 +125,9 @@ Flat bonuses from equipment and relics (e.g., Thesaurus Blade's +5) are added be
 Crossword solving tends to stall: the counter only moves when the player acts, so a stuck player faces a frozen screen with nothing pushing them forward. These systems keep combat moving without adding a punishing timer.
 
 - **Per-letter feedback.** A wrong guess locks the letters that were in the right position and clears the rest (§3.2), so every guess makes progress and trying is better than waiting.
-- **Idle assist.** If the player goes too long without solving a word, the Hint button glows and their next hint is free, even with no charges left. The wait depends on difficulty (§9). Solving a word or using the free hint resets the timer.
+- **Idle assist.** *(Inactive: no Hint button in combat, §3.2.)* If the player goes too long without solving a word, the Hint button glows and their next hint is free, even with no charges left. The wait depends on difficulty (§9). Solving a word or using the free hint resets the timer.
 - **Swift bonus (Pilgrim and Acolyte only).** A word solved within 10 seconds of the previous solve (or of the grid loading) gets +25% output. Words that received a hint don't qualify. This rewards flow on the easier levels, where fast solving is realistic. Higher levels have no Swift bonus, so careful thinking is never penalized there and nothing in them depends on real time except idle assist.
-- **Solve-time logging.** Development builds log, for every word, the seconds taken to solve it, wrong guesses, and hints used, so pacing is measured in playtests rather than guessed.
+- **Solve-time logging.** Every solved word is recorded in `player.db` (§5.6) with the seconds taken, wrong guesses, hints used, and whether Swift applied, so pacing is measured in playtests rather than guessed. The data stays on the player's machine.
 
 All timers pause while the game is paused or a menu or tooltip is open.
 
@@ -187,7 +189,7 @@ Each floor is a procedurally generated directed acyclic graph (DAG) with 3–4 p
 | Clue Reroll | 1 mana | Replaces the current clue with an alternate clue from the clue bank (§5.1, step 3) |
 | Cross-Slash | 3 mana | Fills one intersecting letter and deals splash damage to the enemy |
 
-**Potions.** One-use consumables. Each use counts as a move.
+**Potions.** *(Currently unusable in combat, §3.2.)* One-use consumables. Each use counts as a move.
 
 | Potion | Effect |
 | :--- | :--- |
@@ -207,7 +209,7 @@ Grid sizes stay fixed per encounter tier, and no grid repeats within a run. The 
 
 ### 4.4 Run End & Score
 
-When the player dies, a run summary shows the difficulty level, the deepest floor reached, and the run's score with a breakdown. Best depth and best score are saved locally for each difficulty level; there are no online leaderboards in the MVP. Scoring values are in §9.
+When the player dies, a run summary shows the difficulty level, the deepest floor reached, and the run's score with a breakdown. Every run is recorded in `player.db` (§5.6), and best depth and best score per difficulty level are read from it. There are no online leaderboards in the MVP. Scoring values are in §9.
 
 ### 4.5 Enemy Roster (MVP)
 
@@ -255,7 +257,7 @@ Crossword solving, not combat, is the main pacing risk: if players stall on clue
 - **Enemy speed.** Adjusts every enemy's counter interval.
 - **Score.** Multiplies the run's final score, so easier runs still count but score less.
 
-**Hints.** A Hint button in the combat HUD spends one charge on the selected word. Hints cost no mana and are not moves. Each word's hints escalate:
+**Hints.** *(Inactive: the combat screen has no Hint button, §3.2.)* A Hint button in the combat HUD spends one charge on the selected word. Hints cost no mana and are not moves. Each word's hints escalate:
 
 1. **First hint:** shows an alternate, easier clue for the word, drawn from the clue bank (§5.1).
 2. **Second hint:** reveals the word's first letter.
@@ -271,7 +273,7 @@ Revealed letters lock like solved letters. Charges refresh at the start of every
 
 > **Internal use only.** This pipeline uses copyrighted NYT puzzle content. It exists to prototype and playtest the MVP, and no build containing its output may be distributed publicly. It is replaced by the release pipeline in §5.5.
 
-Raw 15×15 puzzles from the [NYT Crosswords JSON repository](https://github.com/doshea/nyt_crosswords.git) are processed offline by a Python pipeline into compact encounter JSON files.
+Raw 15×15 puzzles from the [NYT Crosswords JSON repository](https://github.com/doshea/nyt_crosswords.git) are processed offline by a Python pipeline into `content.db`, an SQLite database (§5.6).
 
 1. **Content filtering**
    - Reject slices containing cross-referenced clues (e.g., "See 14-Across"). Filtering per slice rather than per puzzle keeps far more of the dataset usable.
@@ -283,11 +285,13 @@ Raw 15×15 puzzles from the [NYT Crosswords JSON repository](https://github.com/
    3. Black out every cell not belonging to a selected word, then reject any slice where this leaves an unclued run of 2+ letters.
    4. Renumber clues relative to the cropped grid using standard crossword numbering.
    5. Tag each slice with a difficulty tier from its source puzzle's day of the week, since NYT puzzles get harder from Monday to Saturday: Monday–Tuesday = 1, Wednesday = 2, Thursday and Sunday = 3, Friday–Saturday = 4.
-3. **Clue bank.** Index every clue in the archive by answer. Clue Reroll draws an alternate clue for the same answer from another puzzle, preferring shorter or more frequently used clues.
+3. **Clue bank.** Store every clue in the archive in the `clue_bank` table, indexed by answer. Clue Reroll draws an alternate clue for the same answer from another puzzle, preferring shorter or more frequently used clues.
 
 Boss phases reuse 6×6 and 7×7 slices, so no larger slicing is required.
 
-### 5.2 Encounter JSON Schema
+### 5.2 Encounter Schema
+
+This is the logical shape of one encounter, shown as JSON for readability. In practice it is stored in the `puzzles` and `words` tables of `content.db` (§5.6).
 
 `#` marks a black cell. `grid_size` is `[rows, cols]`; `row` and `col` are zero-indexed. `difficulty` is the clue difficulty tier, from 1 (easiest) to 4. Action types are assigned at runtime (§3.3) and are not stored here.
 
@@ -329,14 +333,16 @@ Boss phases reuse 6×6 and 7×7 slices, so no larger slicing is required.
 | `ShopSystem` | Shop inventory generation and pricing |
 | `RunManager` | Floor progression and scaling, score tracking, death summary, local best records |
 | `SaveSystem` | Autosave after each node and at floor start; seeded resume of interrupted combats |
+| `ContentStore` | Read-only queries on `content.db`: picking grids by tier and size, loading words, alternate clues |
+| `RecordStore` | Writes and reads `player.db`: runs, solve log, best records |
 
 ### 5.4 Developer Tools (Swing)
 
-- **Slice viewer.** Loads encounter JSON, renders the grid and clues, and flags validation failures (unclued runs, bad numbering, out-of-bounds words) for manual review.
+- **Slice viewer.** Loads slices from `content.db`, renders the grid and clues, and flags validation failures (unclued runs, bad numbering, out-of-bounds words) for manual review.
 
 ### 5.5 Release Content Pipeline (Post-MVP)
 
-Replaces §5.1 before any public release, so that all puzzle content is original or licensed for commercial use. It outputs the same encounter JSON schema (§5.2), so the game code does not change.
+Replaces §5.1 before any public release, so that all puzzle content is original or licensed for commercial use. It writes a `content.db` with the same tables (§5.6), so the game code does not change.
 
 1. **Grid generator.** Fills 5×5 to 8×8 grids from an original curated word list, applying the same validity rules as the slicer (§1.4, criterion 3). Common words are not owned by anyone, so generated grids are fully original.
 2. **Baseline clues from WordNet.** Clues default to definitions from Princeton WordNet, which permits commercial use provided its copyright notice and disclaimer ship with the game. These read as plain, easy clues and also give Clue Reroll its source of simpler definitions. The license must be reviewed by an attorney before release, as Princeton recommends.
@@ -344,6 +350,43 @@ Replaces §5.1 before any public release, so that all puzzle content is original
 4. **Clue bank.** Rebuilt from WordNet and hand-written clues only, keyed by answer as in §5.1.
 5. **Difficulty tiers.** Without day-of-week tags, tiers come from answer frequency (rarer words are harder) and clue source (WordNet definitions default to easier tiers; hand-written clues are tagged by their author).
 6. **Dev tooling.** The Swing slice viewer (§5.4) doubles as a review tool for generated grids and clue edits.
+
+### 5.6 Data Storage (SQLite)
+
+The game uses two embedded SQLite databases. Each is a single local file; there is no server. Java accesses them through the `sqlite-jdbc` driver, and the Python pipeline through its built-in `sqlite3` module.
+
+| Database | Contents | Written by | Read by | Location |
+| :--- | :--- | :--- | :--- | :--- |
+| `content.db` | Puzzle library and clue bank | Python pipeline (offline) | Game (read-only), slice viewer | `assets/data/`; generated, never committed |
+| `player.db` | Run history and solve-time logs | Game | Game (records), playtest analysis | Per-user data folder, created on first launch |
+
+Keeping them separate means rebuilding content never touches player history, and player data never ends up in the repository. The autosave (§4.6) stays a separate file.
+
+**content.db**
+
+| Table | Columns | Notes |
+| :--- | :--- | :--- |
+| `puzzles` | `id` (PK), `source`, `rows`, `cols`, `difficulty` (1–4), `layout` | `layout` holds the grid rows as text, with `#` for black cells |
+| `words` | `puzzle_id` (FK → `puzzles`), `direction` (`across` / `down`), `number`, `row`, `col`, `answer`, `clue` | Primary key: (`puzzle_id`, `direction`, `number`) |
+| `clue_bank` | `id` (PK), `answer`, `clue`, `source`, `uses` | Feeds Clue Reroll and the first hint level |
+
+Indexes: `puzzles(difficulty, rows, cols)` for picking grids by tier and size, and `clue_bank(answer)` for alternate-clue lookups.
+
+**player.db**
+
+| Table | Columns | Notes |
+| :--- | :--- | :--- |
+| `runs` | `id` (PK), `slot` (1–3), `started_at`, `ended_at`, `difficulty`, `seed`, `deepest_floor`, `score`, `cause_of_death` | Row created at run start and completed when the run ends (death or abandon) |
+| `solve_log` | `id` (PK), `run_id` (FK → `runs`), `floor`, `puzzle_id`, `direction`, `number`, `seconds`, `wrong_guesses`, `hints_used`, `swift` | One row per solved word |
+| `best_records` (view) | `difficulty`, `best_depth`, `best_score` | Maximums over completed `runs`, grouped by difficulty |
+
+`solve_log.puzzle_id` refers to a puzzle in `content.db`, so it can't be a foreign key. Analysis queries `ATTACH` content.db to join in answers and clues, for example to find which clues take players longest.
+
+**Rules**
+
+- Each database stores its schema version in `PRAGMA user_version`. The game migrates `player.db` forward on startup and never deletes player data.
+- All SQL goes through two classes, `ContentStore` and `RecordStore`, and every query is parameterized.
+- Completing a run (updating `runs` and writing its final log rows) happens in a single transaction.
 
 ---
 
@@ -364,10 +407,10 @@ Replaces §5.1 before any public release, so that all puzzle content is original
 
 | Phase | Name | Deliverable |
 | :--- | :--- | :--- |
-| 1 | Data parser | Python pipeline that filters and slices 50 playable 5×5/6×6 puzzles into the encounter schema; clue bank; Swing slice viewer |
-| 2 | Combat sandbox | libGDX crossword UI, color-coded word actions with icons and patterns, one enemy with an Action Counter, HP and mana bars, Brain Freeze, grid exhaustion, hints, per-letter feedback, idle assist, Swift bonus, and the solve-time log |
+| 1 | Data parser | Python pipeline that filters and slices 50 playable 5×5/6×6 puzzles into `content.db`; clue bank table; Swing slice viewer reading from `content.db` |
+| 2 | Combat sandbox | libGDX crossword UI, color-coded word actions with icons and patterns, one enemy with an Action Counter, HP and mana bars, Brain Freeze, grid exhaustion, hints, per-letter feedback, idle assist, Swift bonus, and the solve-time log in `player.db` |
 | 3 | Map & events | Floor DAG map with Combat, Elite, Shop, Campfire, and Trapped Chest nodes; Mimic battles; hazard tiles; potions; slicing at all grid sizes with difficulty tiers, and a library of ~200 slices per difficulty tier |
-| 4 | Progression, boss & Infinite Mode | 3 active skills and the starting choice, 6 equipment/relic items with Re-forge, the full enemy roster and 3-phase Floor Boss, the endless floor loop with scaling, the five difficulty levels, the run summary with depth and score, autosave, the tutorial and tooltips, colorblind palettes, and the setting's names and art; completes the MVP |
+| 4 | Progression, boss & Infinite Mode | 3 active skills and the starting choice, 6 equipment/relic items with Re-forge, the full enemy roster and 3-phase Floor Boss, the endless floor loop with scaling, the five difficulty levels, the run summary with depth and score, run history and records in `player.db`, autosave, the tutorial and tooltips, colorblind palettes, and the setting's names and art; completes the MVP |
 
 ---
 
@@ -375,7 +418,7 @@ Replaces §5.1 before any public release, so that all puzzle content is original
 
 | Risk | Mitigation |
 | :--- | :--- |
-| **Dataset licensing.** NYT puzzles and clues are copyrighted, and rights to ship them in a product are unconfirmed. This applies only to puzzle content; art, sound, and UI are original. | NYT content is limited to the internal MVP (§5.1) and never distributed. Before any public release, it is fully replaced by original generated grids, WordNet clues, and hand-written clues (§5.5), with an attorney review of the WordNet license. |
+| **Dataset licensing.** NYT puzzles and clues are copyrighted, and rights to ship them in a product are unconfirmed. This applies only to puzzle content; art, sound, and UI are original. | NYT content is limited to the internal MVP (§5.1) and never distributed; the generated `content.db` is git-ignored. Before any public release, it is fully replaced by original generated grids, WordNet clues, and hand-written clues (§5.5), with an attorney review of the WordNet license. |
 | **Cultural / trivia obscurity in clues.** | Filter proper-noun-heavy clues during ingestion; Clue Reroll acts as an in-combat escape valve. |
 | **Soft-lock on the final unsolved word.** | Wrong guesses advance the enemy counter, so a stuck player still takes hits and gains passive mana from them. Reveal Letter stays cheap. |
 | **Pacing drag on boss fights.** | Bosses use a sequence of small grids instead of one large one; intersection multipliers accelerate damage as words chain. |
@@ -386,7 +429,6 @@ Replaces §5.1 before any public release, so that all puzzle content is original
 
 - **Floor length.** A typical floor (4 standard fights, 1 elite, a shop, a campfire, the boss) is roughly 13–24 minutes of combat before map and shop time. Validate the 15–20 minute per-floor target in playtesting.
 - **Brain Freeze event pool.** The MVP enemies define a starting set (§4.5). Expand it with tile- and relic-based events as content grows.
-- **Inscribe pool.** Define the secondary effects Re-forge's Inscribe option can add.
 - **Balance.** All values in §9 are starting points for playtesting.
 - **Difficulty wall.** Enemies grow every floor, but the player grows only through drops and purchases. Where a strong build hits its limit is deliberately left to playtesting; tune the §9 scaling values to place it.
 - **Solving pace.** The target is roughly 15–25 seconds per word at Priest. If playtests miss it, the next levers to add are pre-filled letters at grid start and foothold words, a slicer guarantee of at least two short, common answers per grid (both considered and deferred).
