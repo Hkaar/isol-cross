@@ -57,8 +57,10 @@ public final class MainMenuScreen extends BaseScreen {
         for (var type : ActionType.values()) {
             SlotArt.icon(game.batch, game.sprites, type, previewX(type) + 30, PREVIEW_Y + 15, 16);
         }
-        var records = game.records();
-        textCentered(game.fonts.body, Palette.TEXT_DIM, t("menu.records", records.bestDepth(), records.bestScore()), 64);
+        var level = game.settings.difficulty();
+        var records = game.records(level);
+        textCentered(game.fonts.body, Palette.TEXT_DIM,
+                t("menu.records", t("difficulty." + level), records.bestDepth(), records.bestScore()), 64);
         textCentered(game.fonts.small, Palette.TEXT_DIM, t("menu.palettePreview"), 160);
         textCentered(game.fonts.small, Palette.TEXT_DIM, t("menu.help"), 24);
     }

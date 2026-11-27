@@ -4,8 +4,10 @@ import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import com.isolscross.combat.EnemyTier;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Floor-run tunables from assets/data/run.json (spec §4.1, §4.3, §9). */
@@ -30,7 +32,16 @@ public record RunRules(
         double trapHpFraction,
         int trapBurnTiles,
         FloorScaling scaling,
-        ScoreRules score) {
+        ScoreRules score,
+        Map<DifficultyLevel, Difficulty> difficulties) {
+
+    public RunRules {
+        difficulties = Map.copyOf(difficulties);
+    }
+
+    public Difficulty difficulty(DifficultyLevel level) {
+        return difficulties.get(level);
+    }
 
     /** Inclusive integer range. */
     public record Range(int min, int max) {
@@ -86,6 +97,7 @@ public record RunRules(
         var weights = require(root, "chest_weights");
         var scaling = require(root, "scaling");
         var score = require(root, "score");
+        var difficulty = require(root, "difficulty");
         return new RunRules(
                 new MapRules(
                         range(map, "paths"),
@@ -136,7 +148,23 @@ public record RunRules(
                         require(score, "per_letter").asInt(),
                         require(score, "standard").asInt(),
                         require(score, "elite").asInt(),
-                        require(score, "boss").asInt()));
+                        require(score, "boss").asInt()),
+                difficulties(difficulty));
+    }
+
+    private static Map<DifficultyLevel, Difficulty> difficulties(JsonValue root) {
+        var out = new EnumMap<DifficultyLevel, Difficulty>(DifficultyLevel.class);
+        for (var level : DifficultyLevel.values()) {
+            var d = require(root, level.name());
+            var fixed = new LinkedHashSet<Integer>();
+            var tiers = d.get("fixed_tiers");
+            for (var t = tiers == null ? null : tiers.child; t != null; t = t.next) fixed.add(t.asInt());
+            out.put(level, new Difficulty(level, fixed, d.getInt("floor_shift", 0), require(d, "hints").asInt(),
+                    require(d, "idle_seconds").asDouble(), require(d, "swift").asBoolean(),
+                    require(d, "counter_delta").asInt(), d.getInt("counter_min", 1),
+                    require(d, "score_multiplier").asDouble()));
+        }
+        return out;
     }
 
     private static List<Set<Integer>> tierSets(JsonValue array) {

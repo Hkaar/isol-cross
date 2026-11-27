@@ -7,7 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.isolscross.combat.BossPhase;
 import com.isolscross.combat.EnemyTier;
+import com.isolscross.combat.EnemyTraits;
+import com.isolscross.combat.Foe;
 import com.isolscross.combat.PotionType;
 import com.isolscross.items.ItemId;
 import com.isolscross.items.SkillId;
@@ -32,7 +35,7 @@ class RunStateTest {
     }
 
     static RunState run(long seed) {
-        return new RunState(seed, rules, 60);
+        return new RunState(seed, rules, 60, DifficultyLevel.NORMAL);
     }
 
     /** Walks first choices through the floor, completing every node, and enters the boss. */
@@ -275,5 +278,41 @@ class RunStateTest {
         assertEquals(0.2, mimic / (double) n, 0.04);
         assertEquals(0.5, wound / (double) (wound + curse), 0.06);
         assertEquals(0.5, loot / (double) safe, 0.06);
+    }
+
+    @Test
+    void difficultyShiftsClueTiers() {
+        var scaling = rules.scaling();
+        assertEquals(Set.of(1), rules.difficulty(DifficultyLevel.VERY_EASY).tiers(scaling, 4));
+        assertEquals(Set.of(1, 2), rules.difficulty(DifficultyLevel.EASY).tiers(scaling, 9));
+        assertEquals(scaling.difficultyTiers(3), rules.difficulty(DifficultyLevel.NORMAL).tiers(scaling, 3));
+        assertEquals(scaling.difficultyTiers(2), new RunState(1, rules, 60, DifficultyLevel.HARD).difficultyTiers());
+        assertEquals(scaling.difficultyTiers(3), new RunState(1, rules, 60, DifficultyLevel.VERY_HARD).difficultyTiers());
+    }
+
+    @Test
+    void difficultyAdjustsEnemyIntervalsWithAFloor() {
+        var saint = rules.difficulty(DifficultyLevel.VERY_HARD);
+        assertEquals(2, saint.interval(3));
+        assertEquals(2, saint.interval(2));
+        assertEquals(1, saint.interval(1));
+        assertEquals(4, rules.difficulty(DifficultyLevel.VERY_EASY).interval(3));
+        assertEquals(3, rules.difficulty(DifficultyLevel.NORMAL).interval(3));
+
+        var boss = new Foe("boss", EnemyTier.BOSS, 6, 3, 3, EnemyTraits.NONE, "boss",
+                List.of(new BossPhase(6, 3, 3, false), new BossPhase(6, 2, 2, false)));
+        var scaled = new RunState(1, rules, 60, DifficultyLevel.VERY_EASY).scale(boss);
+        assertEquals(4, scaled.interval());
+        assertEquals(List.of(4, 3), scaled.phases().stream().map(BossPhase::interval).toList());
+        assertEquals(boss.maxHp(), scaled.maxHp()); // floor 1: HP unscaled
+    }
+
+    @Test
+    void finalScoreAppliesTheDifficultyMultiplier() {
+        assertEquals(50, rules.difficulty(DifficultyLevel.VERY_EASY).finalScore(101));
+        assertEquals(151, rules.difficulty(DifficultyLevel.VERY_HARD).finalScore(101));
+        var r = run(1);
+        r.recordDefeat(EnemyTier.STANDARD);
+        assertEquals(r.score().total(), r.finalScore());
     }
 }

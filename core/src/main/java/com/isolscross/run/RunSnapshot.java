@@ -17,6 +17,7 @@ import java.util.Map;
  */
 public record RunSnapshot(
         long rngState,
+        DifficultyLevel difficulty,
         int floor,
         FloorMap map,
         int currentNode,

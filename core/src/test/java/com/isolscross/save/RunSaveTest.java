@@ -15,6 +15,7 @@ import com.isolscross.items.SkillId;
 import com.isolscross.map.NodeType;
 import com.isolscross.puzzle.Encounter;
 import com.isolscross.puzzle.Fixtures;
+import com.isolscross.run.DifficultyLevel;
 import com.isolscross.run.EncounterLibrary;
 import com.isolscross.run.GridTier;
 import com.isolscross.run.Reward;
@@ -59,7 +60,7 @@ class RunSaveTest {
 
     /** A run one node in, with inventory, re-forges, score, potions, and a used grid. */
     static RunState played(long seed) {
-        var r = new RunState(seed, rules, 60);
+        var r = new RunState(seed, rules, 60, DifficultyLevel.NORMAL);
         r.chooseStartingSkill(SkillId.CLUE_REROLL);
         var library = new EncounterLibrary(grids, r);
         r.enter(r.choices().get(0));
@@ -156,7 +157,7 @@ class RunSaveTest {
     void resumingInsideAChestReproducesTheOutcome() {
         int checked = 0;
         for (long seed = 0; seed < 40; seed++) {
-            var r = new RunState(seed, rules, 60);
+            var r = new RunState(seed, rules, 60, DifficultyLevel.NORMAL);
             if (r.map().nodes().stream().noneMatch(n -> n.type() == NodeType.CHEST)) continue;
             try {
                 walkUntilChoice(r, NodeType.CHEST);
@@ -217,5 +218,21 @@ class RunSaveTest {
         assertNull(RunSave.load(store, rules));
         assertThrows(IllegalArgumentException.class, () -> RunSave.fromJson("{\"version\":99}", rules));
         assertThrows(IllegalArgumentException.class, () -> RunSave.fromJson("{\"version\":1}", rules));
+    }
+
+    @Test
+    void difficultySurvivesTheRoundTrip() {
+        var r = new RunState(4, rules, 60, DifficultyLevel.HARD);
+        var back = RunSave.fromJson(RunSave.toJson(r), rules);
+        assertEquals(DifficultyLevel.HARD, back.difficulty().level());
+        assertEquals(r.difficultyTiers(), back.difficultyTiers());
+    }
+
+    @Test
+    void savesFromBeforeDifficultyLevelsAreRejected() {
+        var json = RunSave.toJson(played(2));
+        var v1 = json.replace("\"version\":" + RunSave.VERSION, "\"version\":1").replace("\"difficulty\":\"NORMAL\",", "");
+        assertNotEquals(json, v1);
+        assertThrows(IllegalArgumentException.class, () -> RunSave.fromJson(v1, rules));
     }
 }

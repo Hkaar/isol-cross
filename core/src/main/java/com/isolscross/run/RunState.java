@@ -32,6 +32,7 @@ public final class RunState {
 
     private final SeededRng rng;
     private final RunRules rules;
+    private final Difficulty difficulty;
     private final int maxHp;
     private final List<PotionType> potions = new ArrayList<>();
     private final List<MapNode> visited = new ArrayList<>();
@@ -51,9 +52,10 @@ public final class RunState {
     private int nodesCleared;
     private Score score = Score.ZERO;
 
-    public RunState(long seed, RunRules rules, int maxHp) {
+    public RunState(long seed, RunRules rules, int maxHp, DifficultyLevel level) {
         this.rng = new SeededRng(seed);
         this.rules = rules;
+        this.difficulty = rules.difficulty(level);
         this.maxHp = maxHp;
         this.hp = maxHp;
         this.map = MapGenerator.generate(rng, rules);
@@ -62,6 +64,7 @@ public final class RunState {
     private RunState(RunSnapshot s, RunRules rules) {
         this.rng = new SeededRng(s.rngState());
         this.rules = rules;
+        this.difficulty = rules.difficulty(s.difficulty());
         this.maxHp = s.maxHp();
         this.hp = s.hp();
         this.map = s.map();
@@ -94,7 +97,7 @@ public final class RunState {
 
     public RunSnapshot snapshot() {
         var equippedIds = new EnumMap<EquipSlot, ItemId>(equipped);
-        return new RunSnapshot(rng.state(), floor, map, current == null ? -1 : current.id(),
+        return new RunSnapshot(rng.state(), difficulty.level(), floor, map, current == null ? -1 : current.id(),
                 visited.stream().map(MapNode::id).toList(), inNode, maxHp, hp, gold, potions,
                 new ArrayList<>(equipment.values()), equippedIds, relics, skills, pendingBurnTiles,
                 nodesCleared, score, new ArrayList<>(usedEncounters));
@@ -173,6 +176,15 @@ public final class RunState {
         return score;
     }
 
+    /** The score total after the difficulty multiplier (spec §9). */
+    public int finalScore() {
+        return difficulty.finalScore(score.total());
+    }
+
+    public Difficulty difficulty() {
+        return difficulty;
+    }
+
     /** Encounter ids already handed out this run (no grid repeats within a run, spec §4.3). */
     public Set<String> usedEncounters() {
         return Collections.unmodifiableSet(usedEncounters);
@@ -214,12 +226,12 @@ public final class RunState {
     }
 
     public Set<Integer> difficultyTiers() {
-        return rules.scaling().difficultyTiers(floor);
+        return difficulty.tiers(rules.scaling(), floor);
     }
 
-    /** {@code foe} as spawned from floor-1 data, scaled to the current floor. */
+    /** {@code foe} as spawned from floor-1 data, scaled to the current floor and the run's difficulty. */
     public Foe scale(Foe foe) {
-        return rules.scaling().scale(foe, floor);
+        return difficulty.adjust(rules.scaling().scale(foe, floor));
     }
 
     public void setHp(int value) {

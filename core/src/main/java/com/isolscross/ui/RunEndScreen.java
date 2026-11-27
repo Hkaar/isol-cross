@@ -3,8 +3,9 @@ package com.isolscross.ui;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.isolscross.IsolsCross;
 import com.isolscross.save.BestRecords;
+import java.math.BigDecimal;
 
-/** Run summary after death (spec §4.4): depth, score breakdown, and local best records. */
+/** Run summary after death (spec §4.4): difficulty, depth, score breakdown, and the level's best records. */
 public final class RunEndScreen extends BaseScreen {
     private final BestRecords.Update records;
 
@@ -18,11 +19,18 @@ public final class RunEndScreen extends BaseScreen {
         this.records = records;
         addOption(t("end.newRun"), true, game::newRun);
         addOption(t("end.menu"), true, game::showMenu);
+        preselect(0);
+    }
+
+    @Override
+    protected String bannerTitle() {
+        return t("end.defeat");
     }
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        layoutOptions(W / 2 - 250, 210, 500);
+        chrome.panel(s, 340, 186, 600, 420);
+        layoutOptions(W / 2 - 250, 170, 500);
         drawOptionShapes(s);
     }
 
@@ -30,16 +38,19 @@ public final class RunEndScreen extends BaseScreen {
     protected void drawText() {
         var run = game.run();
         var score = run.score();
-        textCentered(game.fonts.title, Palette.TEXT, t("end.defeat"), 640);
-        textCentered(game.fonts.large, Palette.TEXT, t("end.depth", run.floor()), 570);
-        textCentered(game.fonts.large, Palette.ACTIVE, t("end.score", score.total()), 520);
-        textCentered(game.fonts.body, Palette.TEXT_DIM, t("end.breakdown", score.words(), score.enemies(), score.bosses()), 470);
-        textCentered(game.fonts.body, Palette.TEXT_DIM, t("end.nodes", run.nodesCleared()), 440);
+        var difficulty = run.difficulty();
+        var multiplier = BigDecimal.valueOf(difficulty.scoreMultiplier()).stripTrailingZeros().toPlainString();
+        textCentered(game.fonts.body, Palette.TEXT_DIM, t("end.difficulty", t("difficulty." + difficulty.level())), 584);
+        textCentered(game.fonts.large, Palette.TEXT, t("end.depth", run.floor()), 556);
+        textCentered(game.fonts.large, Palette.ACTIVE, t("end.score", run.finalScore()), 508);
+        textCentered(game.fonts.body, Palette.TEXT_DIM, t("end.breakdown", score.words(), score.enemies(), score.bosses()), 462);
+        textCentered(game.fonts.body, Palette.TEXT_DIM, t("end.multiplier", multiplier), 434);
+        textCentered(game.fonts.body, Palette.TEXT_DIM, t("end.nodes", run.nodesCleared()), 406);
         var best = records.records();
         textCentered(game.fonts.body, records.newDepth() ? Palette.ACTIVE : Palette.TEXT,
-                t(records.newDepth() ? "end.newBestDepth" : "end.bestDepth", best.bestDepth()), 380);
+                t(records.newDepth() ? "end.newBestDepth" : "end.bestDepth", best.bestDepth()), 366);
         textCentered(game.fonts.body, records.newScore() ? Palette.ACTIVE : Palette.TEXT,
-                t(records.newScore() ? "end.newBestScore" : "end.bestScore", best.bestScore()), 350);
+                t(records.newScore() ? "end.newBestScore" : "end.bestScore", best.bestScore()), 336);
         drawOptionText();
     }
 }

@@ -49,7 +49,7 @@ class EncounterLibraryTest {
 
     @Test
     void runLibraryRecordsUsedIdsInTheRun() throws Exception {
-        var run = new RunState(3, RunStateTest.loadRules(), 60);
+        var run = new RunState(3, RunStateTest.loadRules(), 60, DifficultyLevel.NORMAL);
         var library = new EncounterLibrary(GRIDS, run);
         var picked = library.next(run.rng(), run.difficultyTiers(), GridTier.STANDARD).puzzleId();
         assertEquals(Set.of(picked), run.usedEncounters());

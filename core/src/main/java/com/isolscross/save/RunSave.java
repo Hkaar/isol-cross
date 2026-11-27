@@ -12,6 +12,7 @@ import com.isolscross.items.SkillId;
 import com.isolscross.map.FloorMap;
 import com.isolscross.map.MapNode;
 import com.isolscross.map.NodeType;
+import com.isolscross.run.DifficultyLevel;
 import com.isolscross.run.RunRules;
 import com.isolscross.run.RunSnapshot;
 import com.isolscross.run.RunState;
@@ -28,7 +29,7 @@ import java.util.function.Function;
  * The map is stored, not regenerated.
  */
 public final class RunSave {
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     private RunSave() {}
 
@@ -41,6 +42,7 @@ public final class RunSave {
         root.addChild("version", new JsonValue(VERSION));
         // A string keeps all 64 bits regardless of how a reader treats large numbers.
         root.addChild("rng", new JsonValue(Long.toString(s.rngState())));
+        root.addChild("difficulty", new JsonValue(s.difficulty().name()));
         root.addChild("floor", new JsonValue(s.floor()));
         root.addChild("map", map(s.map()));
         root.addChild("current", new JsonValue(s.currentNode()));
@@ -94,6 +96,7 @@ public final class RunSave {
         var score = require(root, "score");
         return new RunSnapshot(
                 Long.parseLong(require(root, "rng").asString()),
+                DifficultyLevel.valueOf(require(root, "difficulty").asString()),
                 require(root, "floor").asInt(),
                 map(require(root, "map")),
                 require(root, "current").asInt(),

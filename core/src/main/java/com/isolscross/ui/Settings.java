@@ -4,13 +4,14 @@ import com.badlogic.gdx.Graphics;
 import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.graphics.Color;
 import com.isolscross.puzzle.ActionType;
+import com.isolscross.run.DifficultyLevel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Player settings and first-time flags, persisted in libGDX Preferences: color palette, tooltips on/off,
- * fullscreen, vsync, tutorial done, and which tooltip topics have been seen.
+ * fullscreen, vsync, tutorial done, last difficulty level, and which tooltip topics have been seen.
  */
 public final class Settings {
     public static final int WINDOW_WIDTH = 1280;
@@ -21,6 +22,7 @@ public final class Settings {
     private static final String FULLSCREEN = "fullscreen";
     private static final String VSYNC = "vsync";
     private static final String TUTORIAL_DONE = "tutorialDone";
+    private static final String DIFFICULTY = "difficulty";
     private static final String SEEN_PREFIX = "seen.";
     public static final String VOLUME_MASTER = "volume.master";
     public static final String VOLUME_MUSIC = "volume.music";
@@ -113,6 +115,17 @@ public final class Settings {
     /** The guided fight runs again on the next new run's first combat. */
     public void resetTutorial() {
         prefs.putBoolean(TUTORIAL_DONE, false).flush();
+    }
+
+    /** The level last chosen at run start, preselected next time. */
+    public DifficultyLevel difficulty() {
+        var name = prefs.getString(DIFFICULTY, DifficultyLevel.DEFAULT.name());
+        for (var level : DifficultyLevel.values()) if (level.name().equals(name)) return level;
+        return DifficultyLevel.DEFAULT;
+    }
+
+    public void setDifficulty(DifficultyLevel level) {
+        prefs.putString(DIFFICULTY, level.name()).flush();
     }
 
     /** True the first time a topic comes up while tooltips are on; marks it seen. */

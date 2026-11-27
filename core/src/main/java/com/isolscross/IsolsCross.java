@@ -20,6 +20,7 @@ import com.isolscross.puzzle.ClueBank;
 import com.isolscross.puzzle.Encounter;
 import com.isolscross.puzzle.EncounterLoader;
 import com.isolscross.puzzle.EncounterValidator;
+import com.isolscross.run.DifficultyLevel;
 import com.isolscross.run.EncounterLibrary;
 import com.isolscross.run.RunRules;
 import com.isolscross.run.RunState;
@@ -31,6 +32,7 @@ import com.isolscross.ui.Audio;
 import com.isolscross.ui.CampfireScreen;
 import com.isolscross.ui.ChestScreen;
 import com.isolscross.ui.CombatScreen;
+import com.isolscross.ui.DifficultyScreen;
 import com.isolscross.ui.Fonts;
 import com.isolscross.ui.InventoryScreen;
 import com.isolscross.ui.MainMenuScreen;
@@ -130,30 +132,40 @@ public class IsolsCross extends Game {
         @Override public void delete() { saves.remove(SAVE_KEY); saves.flush(); }
     };
 
-    private final RecordStore recordStore = new RecordStore() {
-        @Override public String load() { return saves.getString(RECORDS_KEY, null); }
-        @Override public void save(String json) { saves.putString(RECORDS_KEY, json).flush(); }
-    };
+    /** Best records are kept per difficulty level (spec §4.4). */
+    private RecordStore recordStore(DifficultyLevel level) {
+        var key = RECORDS_KEY + "." + level.name();
+        return new RecordStore() {
+            @Override public String load() { return saves.getString(key, null); }
+            @Override public void save(String json) { saves.putString(key, json).flush(); }
+        };
+    }
 
     public boolean hasSave() {
         return saveStore.load() != null;
     }
 
     public void clearRecords() {
-        BestRecords.NONE.save(recordStore);
+        for (var level : DifficultyLevel.values()) BestRecords.NONE.save(recordStore(level));
     }
 
-    public BestRecords records() {
-        return BestRecords.load(recordStore);
+    public BestRecords records(DifficultyLevel level) {
+        return BestRecords.load(recordStore(level));
     }
 
     private void autosave() {
         RunSave.save(run, saveStore);
     }
 
-    /** New run: pick the starting skill first (spec §4.2). */
+    /** New run: choose the difficulty level first (spec §4.7). */
     public void newRun() {
-        run = new RunState(seed, runRules, balance.maxHp());
+        switchTo(new DifficultyScreen(this));
+    }
+
+    /** Starts a run at {@code level}; the starting skill is picked next (spec §4.2). */
+    public void startRun(DifficultyLevel level) {
+        settings.setDifficulty(level);
+        run = new RunState(seed, runRules, balance.maxHp(), level);
         practice = false;
         runLost = false;
         seed++;
@@ -169,7 +181,14 @@ public class IsolsCross extends Game {
     }
 
     public void continueRun() {
-        run = RunSave.load(saveStore, runRules);
+        try {
+            run = RunSave.load(saveStore, runRules);
+        } catch (IllegalArgumentException unreadable) {
+            // A save from an older version (or a damaged one) can't be resumed.
+            saveStore.delete();
+            showMenu();
+            return;
+        }
         practice = false;
         runLost = false;
         if (run == null) {
@@ -184,7 +203,7 @@ public class IsolsCross extends Game {
 
     /** A standalone practice of the guided fight, replayed from the menu; not saved. */
     public void replayTutorial() {
-        run = new RunState(seed, runRules, balance.maxHp());
+        run = new RunState(seed, runRules, balance.maxHp(), DifficultyLevel.NORMAL);
         practice = true;
         runLost = false;
         library = new EncounterLibrary(encounters, run);
@@ -260,8 +279,9 @@ public class IsolsCross extends Game {
 
     public void endRun() {
         loseRun();
-        var update = records().update(run.floor(), run.score().total());
-        update.records().save(recordStore);
+        var level = run.difficulty().level();
+        var update = records(level).update(run.floor(), run.finalScore());
+        update.records().save(recordStore(level));
         switchTo(new RunEndScreen(this, update));
     }
 

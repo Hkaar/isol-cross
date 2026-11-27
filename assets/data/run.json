@@ -50,5 +50,12 @@
     "standard": 25,
     "elite": 75,
     "boss": 500
+  },
+  "difficulty": {
+    "VERY_EASY": { "fixed_tiers": [1],    "hints": 5, "idle_seconds": 10, "swift": true,  "counter_delta": 1,  "score_multiplier": 0.5 },
+    "EASY":      { "fixed_tiers": [1, 2], "hints": 3, "idle_seconds": 15, "swift": true,  "counter_delta": 1,  "score_multiplier": 0.75 },
+    "NORMAL":    { "floor_shift": 0,      "hints": 2, "idle_seconds": 25, "swift": false, "counter_delta": 0,  "score_multiplier": 1 },
+    "HARD":      { "floor_shift": 1,      "hints": 1, "idle_seconds": 40, "swift": false, "counter_delta": 0,  "score_multiplier": 1.25 },
+    "VERY_HARD": { "floor_shift": 2,      "hints": 0, "idle_seconds": 0,  "swift": false, "counter_delta": -1, "counter_min": 2, "score_multiplier": 1.5 }
   }
 }

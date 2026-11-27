@@ -30,7 +30,7 @@ class InventoryTest {
     }
 
     static RunState run(long seed) {
-        return new RunState(seed, rules, 60);
+        return new RunState(seed, rules, 60, DifficultyLevel.NORMAL);
     }
 
     @Test
