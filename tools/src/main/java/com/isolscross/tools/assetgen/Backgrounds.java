@@ -112,13 +112,35 @@ final class Backgrounds {
         }
     }
 
+    /** One-pixel-wide circle outline blended over the canvas. */
+    private static void ring(Canvas c, double cx, double cy, double r, int rgb, float alpha) {
+        int reach = (int) Math.ceil(r + 1);
+        for (int y = (int) cy - reach; y <= (int) cy + reach; y++) {
+            for (int x = (int) cx - reach; x <= (int) cx + reach; x++) {
+                if (Math.abs(Math.hypot(x - cx, y - cy) - r) < 0.8) c.blend(x, y, rgb, alpha);
+            }
+        }
+    }
+
+    /** Straight radial line from radius r0 to r1 at {@code angle} (radians), one pixel per step. */
+    private static void spoke(Canvas c, double cx, double cy, double angle, double r0, double r1, int rgb, float alpha) {
+        for (double d = r0; d <= r1; d++) {
+            c.blend((int) Math.round(cx + Math.cos(angle) * d), (int) Math.round(cy + Math.sin(angle) * d), rgb, alpha);
+        }
+    }
+
+    /** Scattered single-pixel specks. */
+    private static void motes(Canvas c, Random rng, int count, int rgb) {
+        for (int i = 0; i < count; i++) c.blend(rng.nextInt(W), rng.nextInt(H), rgb, 0.5f);
+    }
+
     static BufferedImage render(String screen) {
         var rng = new Random(screen.hashCode());
         var c = new Canvas();
         base(c);
         double vignette = 0.6;
         switch (screen) {
-            case "mainmenu" -> mainMenu(c);
+            case "mainmenu" -> mainMenu(c, rng);
             case "map" -> map(c, rng);
             case "combat" -> combat(c, rng);
             case "campfire" -> campfire(c);
@@ -135,8 +157,12 @@ final class Backgrounds {
             case "skillchoice" -> skillChoice(c);
             case "runend" -> {
                 c.desaturate(0.5);
-                c.rect(W / 2 - 6, 24, 12, 132, 0x2b2438);
-                c.rect(W / 2 - 40, 58, 80, 12, 0x2b2438);
+                // Isol's Cross: two words of 12px cells (1px gaps) sharing one lighter cell.
+                int cx = W / 2 - 6 - 26;
+                int cy = 84;
+                for (int k = -3; k <= 3; k++) c.rect(cx, cy + 13 * k, 12, 12, 0x2b2438);
+                for (int k = -1; k <= 5; k++) c.rect(cx + 13 * k, cy, 12, 12, 0x2b2438);
+                c.rect(cx, cy, 12, 12, 0x4a3f5c);
                 vignette = 0.45;
             }
             default -> throw new IllegalArgumentException("Unknown screen: " + screen);
@@ -145,13 +171,23 @@ final class Backgrounds {
         return upscale(c);
     }
 
-    private static void mainMenu(Canvas c) {
-        int[] columns = {16, 72, 160, 248, 304};
-        for (int x : columns) c.rect(x - 7, 40, 14, 140, 0x15111c);
-        for (int i = 0; i + 1 < columns.length; i++) {
-            double mid = (columns[i] + columns[i + 1]) / 2.0;
-            arch(c, mid, 40, (columns[i + 1] - columns[i]) / 2.0 - 7, 24, 4, 0x15111c);
+    /** Leaning ruined spire: tapering shaft shifted by {@code lean} px per 10 rows, pointed cap and a lancet window. */
+    private static void spire(Canvas c, int baseX, double lean) {
+        int top = 34;
+        for (int y = top; y < H; y++) {
+            double cx = baseX + lean * (H - y) / 10.0;
+            double half = y < top + 26 ? 8.0 * (y - top) / 26.0 : 8;
+            for (int x = (int) Math.round(cx - half); x <= Math.round(cx + half); x++) c.set(x, y, 0x15111c);
+            c.set((int) Math.round(cx - half), y, 0x2b2438);
         }
+        double wx = baseX + lean * (H - 100) / 10.0;
+        arch(c, wx, 110, 2, 8, 1, 0x2b2438);
+        c.rect((int) Math.round(wx) - 1, 104, 3, 7, 0x1d1727);
+    }
+
+    private static void mainMenu(Canvas c, Random rng) {
+        spire(c, 40, 1.2);
+        spire(c, 280, -1.2);
         for (int x = -160; x <= 480; x += 40) {
             for (int y = 120; y < H; y++) {
                 double t = (y - 90) / 90.0;
@@ -159,6 +195,17 @@ final class Backgrounds {
             }
         }
         c.glow(160, 60, 60, 0x6e4a90, 0.5);
+        // Rose window behind the logo: concentric tracery rings, radial mullions and tick marks.
+        for (double r : new double[] {30, 44, 56}) ring(c, 160, 70, r, 0xd2b468, 0.22f);
+        for (int k = 0; k < 12; k++) {
+            double a = Math.toRadians(k * 30 + 15);
+            spoke(c, 160, 70, a, 12, 56, 0xd2b468, 0.15f);
+        }
+        for (int k = 0; k < 12; k++) {
+            double a = Math.toRadians(k * 30);
+            c.blend((int) Math.round(160 + Math.cos(a) * 59), (int) Math.round(70 + Math.sin(a) * 59), 0xd2b468, 0.5f);
+        }
+        motes(c, rng, 40, 0xd2b468);
     }
 
     private static void map(Canvas c, Random rng) {
@@ -170,6 +217,13 @@ final class Backgrounds {
                         boolean edge = x % 16 == 0 || y % 16 == 0;
                         if (edge) c.set(x, y, 0x221b2b);
                         else c.blend(x, y, tone > 0 ? 0xffffff : 0x000000, Math.abs(tone) * 4);
+                    }
+                }
+                if (rng.nextInt(6) == 0) {
+                    for (int gy = 0; gy < 5; gy++) {
+                        for (int gx = 0; gx < 5; gx++) {
+                            if (rng.nextInt(5) < 2) c.blend(sx + 5 + gx, sy + 5 + gy, 0xd2b468, 0.08f);
+                        }
                     }
                 }
             }
@@ -195,10 +249,17 @@ final class Backgrounds {
         c.rect(0, floorTop, W, 30, 0x17131e);
         c.rect(0, floorTop, W, 1, 0x2b2438);
         for (int x : new int[] {24, 296}) {
-            c.rect(x - 1, 72, 3, 8, 0x3a2e22);
-            c.glow(x, 70, 28, 0xb8862a, 0.35);
-            c.rect(x - 1, 67, 3, 3, 0xf2d36b);
+            // Iron wall candelabra: bracket, stem and three lit candles.
+            c.glow(x, 70, 28, 0xd9701a, 0.30);
+            c.rect(x - 4, 75, 9, 2, 0x2b2438);
+            c.rect(x, 77, 1, 5, 0x2b2438);
+            for (int dx = -3; dx <= 3; dx += 3) {
+                c.rect(x + dx, 71, 1, 4, 0x8a7a5a);
+                c.set(x + dx, 70, 0xd9701a);
+                c.set(x + dx, 69, 0xf2d36b);
+            }
         }
+        ring(c, 160, floorTop + 14, 40, 0xd2b468, 0.12f);
     }
 
     private static void campfire(Canvas c) {
@@ -213,6 +274,13 @@ final class Backgrounds {
             arch(c, cx, 60, 26, 40, 3, 0x15111c);
         }
         c.glow(160, 130, 70, 0xd9701a, 0.3);
+        // Votive candles in a row on the floor.
+        for (int x : new int[] {40, 100, 160, 220, 280}) {
+            c.glow(x, 150, 14, 0xd9701a, 0.12);
+            c.rect(x, 151, 1, 4, 0x8a7a5a);
+            c.set(x, 150, 0xd9701a);
+            c.set(x, 149, 0xf2d36b);
+        }
     }
 
     private static void chest(Canvas c, Random rng) {
@@ -229,6 +297,8 @@ final class Backgrounds {
                 }
             }
         }
+        ring(c, 160, 140, 38, 0xd2b468, 0.2f);
+        ring(c, 160, 140, 26, 0xd2b468, 0.2f);
         c.glow(160, 140, 60, 0xd2b468, 0.25);
     }
 
@@ -242,6 +312,13 @@ final class Backgrounds {
             c.rect(0, y, W, 2, 0x1a130e);
             c.rect(0, y - 1, W, 1, 0x4a3826);
         }
+        int[] bottles = {0x6a2a38, 0x2a4a7a, 0x4a3070};
+        int[] shelves = {50, 90, 130};
+        for (int s = 0; s < shelves.length; s++) {
+            for (int b = 0; b < 8; b++) {
+                c.rect(100 + b * 5 + 2 * s, shelves[s] - 6, 3, 5, bottles[(b + s) % 3]);
+            }
+        }
         for (int x : new int[] {60, 260}) {
             c.rect(x - 1, 24, 3, 3, 0xf2d36b);
             c.glow(x, 30, 24, 0xf2d36b, 0.3);
@@ -250,6 +327,8 @@ final class Backgrounds {
 
     private static void skillChoice(Canvas c) {
         c.glow(160, 90, 80, 0x4a6cc0, 0.25);
+        for (double r : new double[] {40, 60, 80}) ring(c, 160, 90, r, 0x4a6cc0, 0.18f);
+        for (int k = 0; k < 12; k++) spoke(c, 160, 90, Math.toRadians(k * 30), 10, 80, 0x4a6cc0, 0.08f);
         for (int k = 0; k < 6; k++) {
             double angle = Math.toRadians(k * 60 + 15);
             for (int d = 4; d < 150; d++) {

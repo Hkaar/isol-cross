@@ -16,6 +16,7 @@ final class UiFrames {
     private static final int GOLD_LO = 0xff6b5530;
     private static final int GOLD = 0xff9e8047;
     private static final int GOLD_HI = 0xffd2b468;
+    private static final int GEM = 0xffb02a3c;
     private static final int FILL = 0xff292430;
     private static final int FILL_HI = 0xff363046;
     private static final int FILL_LO = 0xff1d1926;
@@ -80,7 +81,7 @@ final class UiFrames {
         boolean hi = (y == ring && x < w - 1 - ring) || (x == ring && y < h - 1 - ring);
         return switch (slot) {
             case "ui_panel" -> {
-                if (isStud(x, y, w, h)) yield GOLD_HI;
+                if (isStud(x, y, w, h)) yield GEM;
                 yield switch (ring) {
                     case 0, 3 -> OUT;
                     case 1 -> GOLD_LO;
@@ -113,7 +114,7 @@ final class UiFrames {
                 default -> CLEAR;
             };
             case "ui_grid_frame" -> {
-                if (isStud(x, y, w, h)) yield GOLD_HI;
+                if (isStud(x, y, w, h)) yield GEM;
                 yield switch (ring) {
                     case 0, 3 -> OUT;
                     case 1 -> GOLD_LO;

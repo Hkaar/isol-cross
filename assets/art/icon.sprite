@@ -1,24 +1,27 @@
 # Window/app icon: two words crossing at one shared gold letter (Isol's Cross).
 # Rendered to lwjgl3/src/main/resources/icon*.png and lwjgl3/icons/logo.png.
+k=0e0a12
 B=d6caa6
 b=a8997a
+V=9a78c8
+v=6e4a90
 Y=f2d36b
 y=b8862a
-k=0e0a12
+T=f2d36b
 
 ....kkkkkkk.....
-....kBBBBbk.....
+.T..kBBBBbk...T.
 ....kBBBBbk.....
 ....kbbbbbk.....
 kkkkkkkkkkkkkkkk
-kBBbkYYYYykBBBbk
-kBBbkYYYYykBBBbk
-kBBbkYYYYykBBBbk
-kBBbkYYYYykBBBbk
-kbbbkyyyyykbbbbk
+kVVvkYYYYykVVVvk
+kVVvkYYYYykVVVvk
+kVVvkYYYYykVVVvk
+kVVvkYYYYykVVVvk
+kvvvkyyyyykvvvvk
 kkkkkkkkkkkkkkkk
 ....kBBBBbk.....
 ....kBBBBbk.....
 ....kBBBBbk.....
-....kbbbbbk.....
+.T..kbbbbbk...T.
 ....kkkkkkk.....

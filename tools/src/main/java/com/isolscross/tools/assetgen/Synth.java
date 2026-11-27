@@ -13,15 +13,25 @@ public final class Synth {
 
     private Synth() {}
 
-    private enum Wave { SQUARE, TRIANGLE, SAW, SINE }
+    private enum Wave { SQUARE, TRIANGLE, SAW, SINE, ORGAN, CHOIR, BELL }
 
+    /** BELL (church bell) is phase-modulated from the unwrapped phase; every other timbre reads the wrapped fraction. */
     private static double osc(Wave w, double phase) {
+        if (w == Wave.BELL) {
+            return 0.7 * (Math.sin(TWO_PI * phase + 1.5 * Math.sin(TWO_PI * 3.5 * phase))
+                    + 0.4 * Math.sin(TWO_PI * phase * 2.4));
+        }
         double p = phase - Math.floor(phase);
         return switch (w) {
             case SQUARE -> p < 0.5 ? 1 : -1;
             case TRIANGLE -> 4 * Math.abs(p - 0.5) - 1;
             case SAW -> 2 * p - 1;
             case SINE -> Math.sin(TWO_PI * p);
+            case ORGAN -> 0.85 * (Math.sin(TWO_PI * p) + 0.5 * Math.sin(2 * TWO_PI * p)
+                    + 0.35 * Math.sin(3 * TWO_PI * p) + 0.2 * Math.sin(4 * TWO_PI * p));
+            case CHOIR -> 0.88 * (Math.sin(TWO_PI * p) + 0.3 * Math.sin(2 * TWO_PI * p)
+                    + 0.12 * Math.sin(3 * TWO_PI * p));
+            case BELL -> throw new IllegalStateException();
         };
     }
 
@@ -141,27 +151,35 @@ public final class Synth {
     public static short[] sfx(Audio.Sfx s) {
         var rng = seeded(s.name());
         float[] out = switch (s) {
-            case TYPE -> tone(Wave.SQUARE, 1200, 0.035);
-            case CORRECT -> arpeggio(Wave.SQUARE, 0.07, 0.07, 72, 76, 79);
-            case WRONG -> tone(Wave.SAW, 150, 90, 0.22, 0);
-            case ENEMY_HIT -> mix(noise(rng, 0.12), tone(Wave.SINE, 120, 60, 0.15, 0));
+            case TYPE -> tone(Wave.ORGAN, hz(88), 0.035);
+            case CORRECT -> arpeggio(Wave.ORGAN, 0.08, 0.2, 72, 76, 79, 84);
+            case WRONG -> mix(tone(Wave.SAW, 150, 90, 0.22, 0), tone(Wave.SAW, 212, 127, 0.22, 0));
+            case ENEMY_HIT -> mix(
+                    lowpass(noise(rng, 0.12), 0.6),
+                    tone(Wave.TRIANGLE, 900, 300, 0.1, 0),
+                    tone(Wave.SINE, 120, 60, 0.15, 0));
             case PLAYER_HIT -> mix(lowpass(noise(rng, 0.2), 0.2), tone(Wave.SINE, 90, 40, 0.25, 0));
-            case HEAL -> arpeggio(Wave.SINE, 0.1, 0.25, 67, 72, 76, 79);
+            case HEAL -> mix(
+                    arpeggio(Wave.ORGAN, 0.1, 0.25, 67, 72, 76, 79),
+                    delayed(tone(Wave.BELL, hz(91), 0.25), 0.3));
             case FAITH -> mix(
-                    tone(Wave.TRIANGLE, 400, 1200, 0.3, 0),
-                    delayed(tone(Wave.SINE, 1500, 0.12), 0.18));
+                    tone(Wave.CHOIR, 400, 1200, 0.3, 6),
+                    delayed(tone(Wave.BELL, hz(96), 0.3), 0.18));
             case BURN -> gated(noise(rng, 0.25), rng);
-            case LOCK -> concat(tone(Wave.SQUARE, 1000, 0.02), tone(Wave.SQUARE, 500, 0.04));
-            case SKILL -> concat(tone(Wave.SAW, 300, 900, 0.1, 0), tone(Wave.SQUARE, 880, 0.12));
+            case LOCK -> concat(tone(Wave.BELL, hz(100), 0.05), tone(Wave.BELL, hz(88), 0.08));
+            case SKILL -> concat(tone(Wave.SAW, 300, 900, 0.1, 0), tone(Wave.BELL, hz(84), 0.3));
             case POTION -> concat(
                     tone(Wave.SINE, 500, 500, 0.06, 6),
                     tone(Wave.SINE, 650, 650, 0.06, 6),
                     tone(Wave.SINE, 820, 820, 0.06, 6));
-            case PHASE -> mix(tone(Wave.SAW, 80, 50, 0.6, 0), lowpass(noise(rng, 0.6), 0.1));
-            case VICTORY -> concat(arpeggio(Wave.SQUARE, 0.12, 0.12, 72, 76, 79), tone(Wave.SQUARE, hz(84), 0.4));
-            case DEFEAT -> arpeggio(Wave.TRIANGLE, 0.3, 0.3, 64, 60, 57, 52);
-            case GOLD -> concat(tone(Wave.SQUARE, hz(83), 0.05), tone(Wave.SQUARE, hz(88), 0.25));
-            case SELECT -> tone(Wave.SQUARE, 800, 0.03);
+            case PHASE -> mix(
+                    tone(Wave.SAW, 80, 50, 0.6, 0),
+                    lowpass(noise(rng, 0.6), 0.1),
+                    tone(Wave.BELL, hz(52), 0.6));
+            case VICTORY -> concat(arpeggio(Wave.ORGAN, 0.12, 0.12, 72, 76, 79), tone(Wave.BELL, hz(84), 0.5));
+            case DEFEAT -> arpeggio(Wave.CHOIR, 0.3, 0.3, 64, 60, 57, 52);
+            case GOLD -> concat(tone(Wave.BELL, hz(83), 0.05), tone(Wave.BELL, hz(88), 0.25));
+            case SELECT -> tone(Wave.ORGAN, hz(79), 0.04);
         };
         return normalized(out, 0.8);
     }
@@ -201,20 +219,21 @@ public final class Synth {
             boolean pad,
             Beat kick,
             boolean kickOnFourAnd,
-            Beat hat) {}
+            Beat hat,
+            boolean bells) {}
 
     private static Spec spec(Audio.Track t) {
         return switch (t) {
-            case MENU -> new Spec(72, new Chord[] {AM, AM, F, F, C, C, G, G}, Wave.TRIANGLE, false, Wave.TRIANGLE,
-                    LeadMode.ARP_EIGHTHS, 0.35, true, Beat.NONE, false, Beat.NONE);
-            case MAP -> new Spec(84, new Chord[] {DM, DM, BB, BB, C, C, DM, DM}, Wave.TRIANGLE, false, Wave.SQUARE,
-                    LeadMode.ARP_EIGHTHS, 0.25, true, Beat.NONE, false, Beat.OFFBEATS);
-            case COMBAT -> new Spec(132, new Chord[] {EM, EM, C, C, D, D, EM, B}, Wave.SQUARE, false, Wave.SQUARE,
-                    LeadMode.ARP_EIGHTHS, 0.5, false, Beat.EVERY, false, Beat.EIGHTHS);
+            case MENU -> new Spec(72, new Chord[] {AM, AM, G, G, F, F, EM, EM}, Wave.TRIANGLE, false, Wave.ORGAN,
+                    LeadMode.ARP_EIGHTHS, 0.35, true, Beat.NONE, false, Beat.NONE, true);
+            case MAP -> new Spec(84, new Chord[] {DM, DM, C, C, BB, BB, C, C}, Wave.TRIANGLE, false, Wave.CHOIR,
+                    LeadMode.ARP_EIGHTHS, 0.30, true, Beat.NONE, false, Beat.OFFBEATS, false);
+            case COMBAT -> new Spec(132, new Chord[] {EM, EM, C, C, D, D, EM, B}, Wave.TRIANGLE, false, Wave.ORGAN,
+                    LeadMode.ARP_EIGHTHS, 0.5, false, Beat.EVERY, false, Beat.EIGHTHS, false);
             case ELITE -> new Spec(144, new Chord[] {FSM, FSM, G, G, FSM, FSM, CSDIM, CSDIM}, Wave.SAW, false,
-                    Wave.SAW, LeadMode.ARP_EIGHTHS, 0.5, false, Beat.EVERY, true, Beat.EIGHTHS);
-            case BOSS -> new Spec(120, new Chord[] {DM, DM, BB, BB, GM, GM, A, A}, Wave.SAW, true, Wave.SQUARE,
-                    LeadMode.STABS_2_4, 0.5, false, Beat.EVERY, false, Beat.SIXTEENTHS);
+                    Wave.ORGAN, LeadMode.ARP_EIGHTHS, 0.5, false, Beat.EVERY, true, Beat.EIGHTHS, true);
+            case BOSS -> new Spec(120, new Chord[] {DM, DM, BB, BB, GM, GM, A, A}, Wave.SAW, true, Wave.CHOIR,
+                    LeadMode.STABS_2_4, 0.5, false, Beat.EVERY, false, Beat.SIXTEENTHS, true);
         };
     }
 
@@ -224,7 +243,9 @@ public final class Synth {
         int at = samples(start);
         double phase = 0;
         for (int i = 0; i < n; i++) {
-            phase += freq / RATE;
+            double f = freq;
+            if (w == Wave.CHOIR) f *= 1 + 0.015 * Math.sin(TWO_PI * 5 * i / RATE);
+            phase += f / RATE;
             buf[(at + i) % buf.length] += (float) (osc(w, phase) * envelope(i, n) * gain);
         }
     }
@@ -251,7 +272,7 @@ public final class Synth {
         double beat = 60.0 / sp.bpm();
         int length = (int) Math.round(8 * 4 * beat * RATE);
         var buf = new float[length];
-        var kick = tone(Wave.SINE, 120, 40, 0.08, 0);
+        var kick = tone(Wave.SINE, 90, 45, 0.14, 0);
         var hat = noise(rng, 0.02);
 
         for (int bar = 0; bar < sp.bars().length; bar++) {
@@ -288,6 +309,9 @@ public final class Synth {
                         }
                     }
                 }
+            }
+            if (sp.bells() && bar % 2 == 0) {
+                addNote(buf, Wave.BELL, hz(72 + chord.pitchClass()), barStart, 2 * beat, 0.35);
             }
             for (int b = 0; b < 4; b++) {
                 if (sp.kick() == Beat.EVERY) addBuffer(buf, kick, barStart + b * beat, 1.2);
