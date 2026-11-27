@@ -1,9 +1,10 @@
-S=8a7f9c
-Y=f2d36b
 k=0e0a12
-o=d8641c
-s=4b4258
 w=f4ecd6
+Y=f2d36b
+o=d8641c
+S=8a7f9c
+L=b0a6c4
+s=6e6584
 
 .........k......
 .......kkok.....
@@ -15,8 +16,8 @@ w=f4ecd6
 ...koYYwwYYok...
 ...koYYYYYYok...
 ..kkkoYYYYokkk..
-.kSSSSSSSSSSSSk.
-..ksSSSSSSSSsk..
+.kLLLLLSSSSSSSk.
+..kSSSSSSSSssk..
 ...kssssssssk...
 ....kksssskk....
 ...kssssssssk...
