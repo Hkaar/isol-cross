@@ -52,6 +52,25 @@ class ShippedSpritesTest {
     }
 
     @Test
+    void idleFramesAnimateWithoutReshaping() throws Exception {
+        for (String name : SpriteNames.ENEMIES) {
+            SpriteData a = load(name);
+            SpriteData b = load(SpriteNames.idleFrame(name));
+            int differing = 0;
+            int silhouette = 0;
+            for (int y = 0; y < a.height(); y++) {
+                for (int x = 0; x < a.width(); x++) {
+                    if (a.pixel(x, y) != b.pixel(x, y)) differing++;
+                    if (((a.pixel(x, y) & 0xff) == 0) != ((b.pixel(x, y) & 0xff) == 0)) silhouette++;
+                }
+            }
+            assertTrue(differing >= 6, name + " idle frame differs in only " + differing + " pixels");
+            assertTrue(differing <= 256, name + " idle frame differs in " + differing + " pixels");
+            assertTrue(silhouette <= 40, name + " idle frame moves the silhouette by " + silhouette + " pixels");
+        }
+    }
+
+    @Test
     void requiredNamesAreUnique() {
         assertEquals(SpriteNames.REQUIRED.size(), new HashSet<>(SpriteNames.REQUIRED).size());
     }

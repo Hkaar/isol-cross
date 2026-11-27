@@ -75,6 +75,7 @@ public final class CombatScreen extends BaseScreen {
     private final List<Popup> popups = new ArrayList<>();
     private float shakeTime;
     private float enemyFlash;
+    private float idleTime;
     private float playerFlash;
     private final ManualClock clock = new ManualClock();
     /** Whether the hint button currently shows the idle-assist free hint. */
@@ -85,6 +86,7 @@ public final class CombatScreen extends BaseScreen {
     private static final float POPUP_SECONDS = 1.1f;
     private static final float SHAKE_SECONDS = 0.35f;
     private static final float HIT_FLASH_SECONDS = 0.25f;
+    private static final float IDLE_FRAME_SECONDS = 0.5f;
 
     /** A floating number that rises and fades from where its effect landed. */
     private static final class Popup {
@@ -546,6 +548,7 @@ public final class CombatScreen extends BaseScreen {
         flashTime = Math.max(0, flashTime - delta);
         shakeTime = Math.max(0, shakeTime - delta);
         enemyFlash = Math.max(0, enemyFlash - delta);
+        idleTime += delta;
         playerFlash = Math.max(0, playerFlash - delta);
         for (var p : popups) p.age += delta;
         popups.removeIf(p -> p.age >= POPUP_SECONDS);
@@ -818,7 +821,8 @@ public final class CombatScreen extends BaseScreen {
             text(body, Palette.TEXT, Integer.toString(combat.shield()), GRID_X + GRID_W - 44, 124);
         }
 
-        var portrait = foe.isBoss() ? SpriteNames.enemy(foe.id(), combat.phase()) : SpriteNames.enemy(foe.id());
+        var base = foe.isBoss() ? SpriteNames.enemy(foe.id(), combat.phase()) : SpriteNames.enemy(foe.id());
+        var portrait = ((int) (idleTime / IDLE_FRAME_SECONDS) & 1) == 1 ? SpriteNames.idleFrame(base) : base;
         if (enemyFlash > 0) game.batch.setColor(1f, 0.35f, 0.35f, 1f);
         game.sprites.draw(game.batch, portrait, RIGHT_X, 572, 3);
         game.batch.setColor(Color.WHITE);

@@ -45,6 +45,14 @@ public final class SpriteNames {
             "enemy_the_last_bishop_2",
             "enemy_the_last_bishop_3");
 
+    /** Second idle frame of a portrait: same size and silhouette, small animated details. */
+    public static String idleFrame(String portrait) {
+        return portrait + "_f2";
+    }
+
+    public static final List<String> ENEMY_IDLE_FRAMES =
+            ENEMIES.stream().map(SpriteNames::idleFrame).toList();
+
     public static final List<String> NODES =
             List.of(NODE_COMBAT, NODE_ELITE, NODE_SHOP, NODE_CAMPFIRE, NODE_CHEST, NODE_BOSS);
 
@@ -54,6 +62,7 @@ public final class SpriteNames {
 
     public static final List<String> REQUIRED = Stream.of(
                     ENEMIES.stream(),
+                    ENEMY_IDLE_FRAMES.stream(),
                     NODES.stream(),
                     Arrays.stream(ItemId.values()).map(SpriteNames::item),
                     Arrays.stream(SkillId.values()).map(SpriteNames::skill),
