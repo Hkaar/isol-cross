@@ -14,8 +14,9 @@ import java.util.Optional;
  * <ul>
  *   <li>{@code bg_<screen>}: full-screen background, stretched to 1280×720.</li>
  *   <li>Nine-patch frames, insets in assets/data/ui.json: {@code ui_panel} (menus, tooltips, prompts),
- *   {@code ui_button}, {@code ui_button_disabled}, {@code ui_button_active} (the highlighted clue),
- *   {@code ui_bar_frame} (drawn over HP/Faith bars), {@code ui_grid_frame} (around the crossword).</li>
+ *   {@code ui_button}, {@code ui_button_disabled}, {@code ui_button_active} (highlighted clue or hovered/selected
+ *   button), {@code ui_bar_frame} (drawn over HP/Faith bars), {@code ui_grid_frame} (around the crossword),
+ *   {@code ui_banner} (title ribbon), {@code ui_slot} (potion/gear/relic slot in the top bar).</li>
  * </ul>
  */
 public final class UiSkin {
@@ -25,6 +26,8 @@ public final class UiSkin {
     public static final String BUTTON_ACTIVE = "ui_button_active";
     public static final String BAR_FRAME = "ui_bar_frame";
     public static final String GRID_FRAME = "ui_grid_frame";
+    public static final String BANNER = "ui_banner";
+    public static final String SLOT = "ui_slot";
 
     private final Sprites sprites;
     private final Map<String, Integer> insets;

@@ -39,6 +39,15 @@ public final class Fonts implements Disposable {
         return font;
     }
 
+    /** Pixel size the font was generated at (8 / 16 / 24 / 32). */
+    public float size(BitmapFont f) {
+        if (f == small) return 8;
+        if (f == body) return 16;
+        if (f == large) return 24;
+        if (f == title) return 32;
+        throw new IllegalArgumentException("Not a game font");
+    }
+
     @Override
     public void dispose() {
         small.dispose();
