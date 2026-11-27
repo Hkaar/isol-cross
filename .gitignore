@@ -167,8 +167,8 @@ Thumbs.db
 # NYT puzzle data: never commit
 data/raw/
 pipeline/output/
-assets/data/encounters/
-assets/data/clue_bank.json
+assets/data/content.db
+assets/data/content.db.tmp
 
 # Python
 .venv/

@@ -1,4 +1,4 @@
-import json
+import sqlite3
 
 from conftest import elite_region, make_nyt, write_region_nyt
 
@@ -11,8 +11,7 @@ TIER_DAYS = (("Monday", "A"), ("Wednesday", "O"), ("Thursday", "U"), ("Friday", 
 def _args(tmp_path, standard, elite, *extra):
     return [
         "--raw", str(tmp_path / "raw"),
-        "--out", str(tmp_path / "out"),
-        "--bank", str(tmp_path / "bank" / "clue_bank.json"),
+        "--db", str(tmp_path / "out" / "content.db"),
         "--standard-per-tier", str(standard),
         "--elite-per-tier", str(elite),
         "--workers", "1",
@@ -28,7 +27,33 @@ def _write_all_tiers(tmp_path):
 
 
 def _encounters(tmp_path):
-    return [json.loads(p.read_text()) for p in sorted((tmp_path / "out").glob("*.json"))]
+    conn = sqlite3.connect(tmp_path / "out" / "content.db")
+    try:
+        encounters = []
+        for pid, rows, cols, difficulty, layout in conn.execute(
+            "SELECT id, rows, cols, difficulty, layout FROM puzzles ORDER BY id"
+        ):
+            clues = {"across": [], "down": []}
+            for direction, number, row, col, answer, clue in conn.execute(
+                "SELECT direction, number, row, col, answer, clue FROM words"
+                " WHERE puzzle_id = ? ORDER BY direction, number",
+                (pid,),
+            ):
+                clues[direction].append(
+                    {"number": number, "row": row, "col": col, "answer": answer, "clue": clue}
+                )
+            encounters.append(
+                {
+                    "puzzle_id": pid,
+                    "grid_size": [rows, cols],
+                    "difficulty": difficulty,
+                    "layout": [list(r) for r in layout.split("\n")],
+                    "clues": clues,
+                }
+            )
+        return encounters
+    finally:
+        conn.close()
 
 
 def test_meets_every_tier_target_and_writes_bank(tmp_path, capsys):
@@ -40,9 +65,11 @@ def test_meets_every_tier_target_and_writes_bank(tmp_path, capsys):
     sizes = sorted((e["difficulty"], e["grid_size"][0]) for e in encounters)
     assert sizes == [(t, size) for t in (1, 2, 3, 4) for size in (5, 7)]
 
-    bank = json.loads((tmp_path / "bank" / "clue_bank.json").read_text())
+    conn = sqlite3.connect(tmp_path / "out" / "content.db")
+    bank = {a for (a,) in conn.execute("SELECT answer FROM clue_bank")}
+    conn.close()
     answers = {c["answer"] for e in encounters for d in ("across", "down") for c in e["clues"][d]}
-    assert set(bank) == answers
+    assert bank == answers
     assert "tier 1: standard=1/1 elite=1/1 (5x5=1 6x6=0 7x7=1 8x8=0)" in capsys.readouterr().out
 
 
@@ -77,12 +104,15 @@ def test_parallel_run_matches_serial(tmp_path):
     assert _encounters(tmp_path) == serial
 
 
-def test_stale_output_is_removed(tmp_path):
+def test_existing_db_is_replaced(tmp_path):
     make_nyt(tmp_path / "raw")
-    (tmp_path / "out").mkdir()
-    (tmp_path / "out" / "stale.json").write_text("{}")
+    db = tmp_path / "out" / "content.db"
+    db.parent.mkdir()
+    db.write_text("not a database")
     main(_args(tmp_path, 1, 0))
-    assert not (tmp_path / "out" / "stale.json").exists()
+    conn = sqlite3.connect(db)
+    assert conn.execute("SELECT COUNT(*) FROM puzzles").fetchone() == (1,)
+    conn.close()
 
 
 def test_missing_raw_returns_2(tmp_path):

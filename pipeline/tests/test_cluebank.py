@@ -12,7 +12,10 @@ def test_clue_bank_merges_normalized_clues_and_skips_cross_references(tmp_path):
     ]
     bank = build_clue_bank(puzzles, {"CAT"})
     assert bank == {
-        "CAT": [{"clue": "Feline pet", "count": 2}, {"clue": "Tom, e.g.", "count": 1}]
+        "CAT": [
+            {"clue": "Feline pet", "count": 2, "source": "nyt_2000_01_01"},
+            {"clue": "Tom, e.g.", "count": 1, "source": "nyt_2000_01_03"},
+        ]
     }
 
 

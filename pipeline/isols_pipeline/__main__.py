@@ -1,10 +1,9 @@
-"""CLI: slice raw NYT puzzles into encounter JSON and build the clue bank.
+"""CLI: slice raw NYT puzzles and build the clue bank into content.db.
 
 Run from pipeline/: uv run python -m isols_pipeline
 """
 
 import argparse
-import json
 import multiprocessing
 import os
 import random
@@ -13,6 +12,7 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import contentdb
 from .cluebank import build_clue_bank
 from .filters import DOW_TIER
 from .nyt import load_puzzle
@@ -44,8 +44,7 @@ def _mapper(workers: int) -> Iterator[Callable[[Callable, Iterable], Iterable]]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="isols_pipeline", description=__doc__)
     parser.add_argument("--raw", type=Path, default=Path("../data/raw/nyt_crosswords"))
-    parser.add_argument("--out", type=Path, default=Path("../assets/data/encounters"))
-    parser.add_argument("--bank", type=Path, default=Path("../assets/data/clue_bank.json"))
+    parser.add_argument("--db", type=Path, default=Path("../assets/data/content.db"))
     parser.add_argument("--standard-per-tier", type=int, default=200)
     parser.add_argument("--elite-per-tier", type=int, default=50)
     parser.add_argument("--per-puzzle", type=int, default=1)
@@ -60,9 +59,10 @@ def main(argv: list[str] | None = None) -> int:
     files = sorted(args.raw.rglob("*.json"))
     random.Random(args.seed).shuffle(files)
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    for stale in args.out.glob("*.json"):
-        stale.unlink()
+    args.db.parent.mkdir(parents=True, exist_ok=True)
+    tmp = args.db.with_name(args.db.name + ".tmp")
+    tmp.unlink(missing_ok=True)
+    conn = contentdb.create(tmp)
 
     tiers = sorted(set(DOW_TIER.values()))
     targets = {STANDARD.name: args.standard_per_tier, ELITE.name: args.elite_per_tier}
@@ -103,8 +103,7 @@ def main(argv: list[str] | None = None) -> int:
                     continue
                 emitted_answers.add(answers)
                 used_answers.update(answers)
-                target = args.out / f"{encounter['puzzle_id']}.json"
-                target.write_text(json.dumps(encounter, indent=2) + "\n", encoding="utf-8")
+                contentdb.add_puzzle(conn, encounter, s.source.source_id)
                 index += 1
                 tier = encounter["difficulty"]
                 written[(tier, size_class(s.size).name)] += 1
@@ -113,8 +112,10 @@ def main(argv: list[str] | None = None) -> int:
     with _mapper(args.workers) as mapper:
         puzzles = (p for p in mapper(load_puzzle, files) if p is not None)
         bank = build_clue_bank(puzzles, used_answers)
-    args.bank.parent.mkdir(parents=True, exist_ok=True)
-    args.bank.write_text(json.dumps(bank, indent=2) + "\n", encoding="utf-8")
+    contentdb.add_clue_bank(conn, bank)
+    conn.commit()
+    conn.close()
+    os.replace(tmp, args.db)
 
     total = sum(written.values())
     print(f"scanned={scanned}/{len(files)} malformed={malformed} written={total} bank={len(bank)}")

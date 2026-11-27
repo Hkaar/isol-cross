@@ -11,7 +11,7 @@ Status: MVP complete (phases 1–4); open items are tracked in [`docs/KNOWN_ISSU
 
 ## Quick start
 
-Puzzle data is not in the repo. `assets/data/encounters/` and `assets/data/clue_bank.json` are git-ignored and must be generated before the game can start.
+Puzzle data is not in the repo. `assets/data/content.db` is git-ignored and must be generated before the game can start.
 
 1. Fetch the raw puzzles into `data/raw/` (git-ignored; never commit them):
 
@@ -19,13 +19,13 @@ Puzzle data is not in the repo. `assets/data/encounters/` and `assets/data/clue_
    git clone --depth 1 https://github.com/doshea/nyt_crosswords.git data/raw/nyt_crosswords
    ```
 
-2. Generate encounters and the clue bank. This writes `assets/data/encounters/*.json` and `assets/data/clue_bank.json`:
+2. Generate the puzzle database. This writes `assets/data/content.db` (puzzles, words and the clue bank):
 
    ```bash
    cd pipeline && uv run python -m isols_pipeline
    ```
 
-   If you skip this step, the game exits at startup with `No encounters under assets/data/encounters/`.
+   If you skip this step, the game exits at startup with `Missing assets/data/content.db`.
 
 3. Run the game from the repo root:
 
@@ -52,7 +52,7 @@ Full rules are in [`docs/SPEC.md`](docs/SPEC.md).
 | `./gradlew lwjgl3:run` | Run the game (working directory `assets/`). A development build: logs `SolveTime` lines (seconds, wrong guesses, hints per word) |
 | `./gradlew test` | Run all Java tests |
 | `./gradlew lwjgl3:jar` | Build a runnable jar into `lwjgl3/build/libs/` (`jarLinux`, `jarMac`, `jarWin` build platform-trimmed variants) |
-| `./gradlew tools:run` | Swing slice viewer for reviewing generated encounters (optional `--args=<encounter dir>`) |
+| `./gradlew tools:run` | Swing slice viewer for reviewing generated puzzles (optional `--args=<content.db path>`) |
 | `cd pipeline && uv run python -m pytest` | Run pipeline tests |
 | `cd pipeline && uv run python -m isols_pipeline` | Regenerate encounters and the clue bank |
 
@@ -63,7 +63,7 @@ Pipeline options:
 - `--per-puzzle 1`: slices per size class per source puzzle.
 - `--seed 1`: slicing seed.
 - `--workers <cpus>`: parallel workers.
-- `--raw`, `--out`, `--bank`: input and output paths (defaults `../data/raw/nyt_crosswords`, `../assets/data/encounters`, `../assets/data/clue_bank.json`).
+- `--raw`, `--db`: input and output paths (defaults `../data/raw/nyt_crosswords`, `../assets/data/content.db`).
 
 ## Project layout
 
@@ -90,7 +90,7 @@ Balance values and player-facing text live in data files (`assets/data/*.json`, 
 
 ## Licensing and data
 
-- NYT crossword data is copyrighted. `data/raw/`, `assets/data/encounters/`, `assets/data/clue_bank.json`, and `pipeline/output/` are git-ignored; never commit them.
+- NYT crossword data is copyrighted. `data/raw/`, `assets/data/content.db`, and `pipeline/output/` are git-ignored; never commit them.
 - **Do not distribute local builds.** `lwjgl3:jar` and the Construo packages bundle everything under `assets/`, including generated NYT slices. Release builds will replace them with generated grids and WordNet or original clues, using the same encounter schema (spec §5.5).
 
 ### Third-party assets
