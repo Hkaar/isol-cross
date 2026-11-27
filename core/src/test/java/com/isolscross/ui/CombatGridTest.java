@@ -17,7 +17,7 @@ class CombatGridTest {
     }
 
     @Test
-    void gridFrameStaysClearOfTopBarAndBars() {
+    void gridFrameStaysClearOfTopBarAndActionButtons() {
         for (var size : SIZES) {
             int rows = size[0];
             int cols = size[1];
@@ -26,7 +26,7 @@ class CombatGridTest {
             float left = CombatScreen.gridLeft(cols, cell);
             String id = rows + "x" + cols;
             assertTrue(top + 10 <= 660, id);
-            assertTrue(top - rows * cell - 10 >= 140, id);
+            assertTrue(top - rows * cell - 10 >= 66, id); // above the 4..64 button row
             assertTrue(left - 10 >= 22, id);
             assertTrue(left + cols * cell + 10 <= 32 + 560 + 10, id);
         }

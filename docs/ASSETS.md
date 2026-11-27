@@ -60,7 +60,7 @@ Sprites are hand-authored `assets/art/<name>.sprite` files (at most 16 colors ea
 
 PNG in `assets/art/`; without one the game keeps its flat drawing (`ui/UiSkin.java`).
 
-- **Nine-patch frames (8):** ui_panel (menus, tooltips, prompts), ui_button, ui_button_disabled, ui_button_active (highlighted clue), ui_bar_frame (drawn over HP/Faith bars, so its center is transparent), ui_grid_frame (under the crossword; its center is the opaque black-cell color `292430`), ui_banner (title ribbon), ui_slot (top-bar slots). Insets in image pixels in `assets/data/ui.json`.
+- **Nine-patch frames (8):** ui_panel (menus, tooltips, prompts), ui_button, ui_button_disabled, ui_button_active (highlighted clue), ui_bar_frame (drawn over the enemy HP bar, so its center is transparent), ui_grid_frame (under the crossword; its center is the opaque black-cell color `292430`), ui_banner (title ribbon), ui_slot (top-bar slots). Insets in image pixels in `assets/data/ui.json`.
 - **Backgrounds (9):** `bg_<screen>.png`, stretched to 1280×720: mainmenu, map, combat, campfire, chest, shop, inventory, skillchoice, runend. The name is the screen class minus `Screen`, lowercased.
 
 ## Already present

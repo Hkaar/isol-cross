@@ -15,7 +15,7 @@ import java.util.Optional;
  *   <li>{@code bg_<screen>}: full-screen background, stretched to 1280×720.</li>
  *   <li>Nine-patch frames, insets in assets/data/ui.json: {@code ui_panel} (menus, tooltips, prompts),
  *   {@code ui_button}, {@code ui_button_disabled}, {@code ui_button_active} (highlighted clue or hovered/selected
- *   button), {@code ui_bar_frame} (drawn over HP/Faith bars), {@code ui_grid_frame} (around the crossword),
+ *   button), {@code ui_bar_frame} (drawn over the enemy HP bar), {@code ui_grid_frame} (around the crossword),
  *   {@code ui_banner} (title ribbon), {@code ui_slot} (potion/gear/relic slot in the top bar).</li>
  * </ul>
  */

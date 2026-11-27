@@ -52,7 +52,6 @@ public final class MainMenuScreen extends BaseScreen {
         float lw = logo.getRegionWidth() * LOGO_SCALE;
         game.sprites.draw(game.batch, SpriteNames.LOGO, (W - lw) / 2, H - 40 - logo.getRegionHeight() * LOGO_SCALE,
                 LOGO_SCALE);
-        textCentered(game.fonts.large, Palette.TEXT, t("game.title"), 470);
         drawMenuListText(game.fonts.large);
         for (var type : ActionType.values()) {
             SlotArt.icon(game.batch, game.sprites, type, previewX(type) + 30, PREVIEW_Y + 15, 16);

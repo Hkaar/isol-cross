@@ -342,6 +342,10 @@ abstract class BaseScreen extends ScreenAdapter {
 
     protected int shownHp() { return game.run().hp(); }
     protected int shownMaxHp() { return game.run().maxHp(); }
+    /** Faith shown in the top bar; negative hides it (only combat has Faith). */
+    protected int shownFaith() { return -1; }
+    protected int shownMaxFaith() { return 0; }
+    protected int shownShield() { return 0; }
 
     /** Highlights an option up front so Enter activates it. */
     protected void preselect(int index) { nav.select(index); }
@@ -457,6 +461,19 @@ abstract class BaseScreen extends ScreenAdapter {
 
     private static final float TOP_BAR_Y = 680;
 
+    // Top-bar layout. The body font is monospace with 16 px glyphs, so each readout gets room for its
+    // widest value: HP "999/999" (7), gold 4 digits, Faith "10/10" (5), Shield 2 digits.
+    /** Left edge of each readout's icon; its text starts 22 px later. */
+    protected static final float HP_X = 12;
+    protected static final float GOLD_X = 160;
+    protected static final float FAITH_X = 260;
+    protected static final float SHIELD_X = 376;
+    /** Left edge of the potion slots; equipment and relic slots follow. */
+    private static final float SLOT_X = 440;
+    private static final float EQUIP_X = SLOT_X + 140;
+    private static final float RELIC_X = EQUIP_X + 136;
+    protected static final float HP_WIDTH = 22 + 7 * 16;
+
     private void chromeShapes(ShapeRenderer s) {
         var title = bannerTitle();
         if (title != null) {
@@ -472,13 +489,13 @@ abstract class BaseScreen extends ScreenAdapter {
         s.rect(0, TOP_BAR_Y - 4, W, 2);
         var run = game.run();
         for (int i = 0; i < run.rules().potionCarryLimit(); i++) {
-            chrome.slot(s, 300 + 40 * i, 682, 36, i < run.potions().size());
+            chrome.slot(s, SLOT_X + 40 * i, 682, 36, i < run.potions().size());
         }
         int g = 0;
         for (var slot : EquipSlot.values()) {
-            chrome.slot(s, 440 + 40 * g++, 682, 36, run.equipped().get(slot) != null);
+            chrome.slot(s, EQUIP_X + 40 * g++, 682, 36, run.equipped().get(slot) != null);
         }
-        for (int i = 0; i < Math.min(6, run.relics().size()); i++) chrome.slot(s, 576 + 40 * i, 682, 36, true);
+        for (int i = 0; i < Math.min(6, run.relics().size()); i++) chrome.slot(s, RELIC_X + 40 * i, 682, 36, true);
     }
 
     private void chromeText() {
@@ -491,19 +508,27 @@ abstract class BaseScreen extends ScreenAdapter {
         if (info == null) return;
         var run = game.run();
         var body = game.fonts.body;
-        game.sprites.draw(game.batch, SpriteNames.ICON_HP, 12, 692, 1);
-        text(body, Palette.TEXT, t("topbar.hp", shownHp(), shownMaxHp()), 34, 708);
-        game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, 170, 692, 1);
-        text(body, Palette.TEXT, t("topbar.gold", run.gold()), 192, 708);
+        game.sprites.draw(game.batch, SpriteNames.ICON_HP, HP_X, 692, 1);
+        text(body, Palette.TEXT, t("topbar.hp", shownHp(), shownMaxHp()), HP_X + 22, 708);
+        game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, GOLD_X, 692, 1);
+        text(body, Palette.TEXT, t("topbar.gold", run.gold()), GOLD_X + 22, 708);
+        if (shownFaith() >= 0) {
+            game.sprites.draw(game.batch, SpriteNames.ICON_FAITH, FAITH_X, 692, 1);
+            text(body, Palette.TEXT, t("topbar.faith", shownFaith(), shownMaxFaith()), FAITH_X + 22, 708);
+        }
+        if (shownShield() > 0) {
+            game.sprites.draw(game.batch, SpriteNames.ICON_SHIELD, SHIELD_X, 692, 1);
+            text(body, Palette.TEXT, Integer.toString(shownShield()), SHIELD_X + 22, 708);
+        }
         for (int i = 0; i < run.potions().size(); i++) {
             var type = run.potions().get(i);
-            game.sprites.draw(game.batch, SpriteNames.potion(type), 302 + 40 * i, 684, 2);
-            hover(300 + 40 * i, 682, 36, 36, t("potion." + type), t("potion.desc." + type));
+            game.sprites.draw(game.batch, SpriteNames.potion(type), SLOT_X + 2 + 40 * i, 684, 2);
+            hover(SLOT_X + 40 * i, 682, 36, 36, t("potion." + type), t("potion.desc." + type));
         }
         int g = 0;
         for (var slot : EquipSlot.values()) {
             var item = run.equipped().get(slot);
-            int x = 440 + 40 * g++;
+            float x = EQUIP_X + 40 * g++;
             if (item == null) continue;
             game.sprites.draw(game.batch, SpriteNames.item(item.id()), x + 2, 684, 2);
             hover(x, 682, 36, 36, t("item." + item.id()), t("item.desc." + item.id()));
@@ -511,11 +536,11 @@ abstract class BaseScreen extends ScreenAdapter {
         int shown = Math.min(6, run.relics().size());
         for (int i = 0; i < shown; i++) {
             var relic = run.relics().get(i);
-            game.sprites.draw(game.batch, SpriteNames.item(relic), 578 + 40 * i, 684, 2);
-            hover(576 + 40 * i, 682, 36, 36, t("item." + relic), t("item.desc." + relic));
+            game.sprites.draw(game.batch, SpriteNames.item(relic), RELIC_X + 2 + 40 * i, 684, 2);
+            hover(RELIC_X + 40 * i, 682, 36, 36, t("item." + relic), t("item.desc." + relic));
         }
         if (run.relics().size() > shown) {
-            text(game.fonts.small, Palette.TEXT, "+" + (run.relics().size() - shown), 818, 706);
+            text(game.fonts.small, Palette.TEXT, "+" + (run.relics().size() - shown), RELIC_X + 6 * 40 + 2, 706);
         }
         var floor = t("hud.floor", run.floor());
         glyphs.setText(body, floor);

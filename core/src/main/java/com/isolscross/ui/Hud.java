@@ -16,13 +16,6 @@ final class Hud {
         if (fw > 0) stripes(s, x, y, fw, h, color);
     }
 
-    /** One Faith pip, same recipe as {@link #bar}: empty is the back only. */
-    static void segment(ShapeRenderer s, float x, float y, float w, float h, boolean filled, Color color) {
-        s.setColor(Palette.BAR_BACK);
-        s.rect(x, y, w, h);
-        if (filled) stripes(s, x, y, w, h, color);
-    }
-
     private static void stripes(ShapeRenderer s, float x, float y, float w, float h, Color color) {
         s.setColor(color);
         s.rect(x, y, w, h);
