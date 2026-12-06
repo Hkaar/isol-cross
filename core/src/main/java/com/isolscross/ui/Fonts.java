@@ -8,17 +8,16 @@ import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeFont
 import com.badlogic.gdx.utils.Disposable;
 
 /**
- * Pixelify Sans for running text (small, body) and Press Start 2P for headings (large, title); both SIL OFL 1.1
- * (assets/fonts/OFL-PixelifySans.txt, OFL.txt). Press Start 2P stays on its 8 px grid; Pixelify Sans is
- * narrower and stays readable at small sizes.
+ * Press Start 2P for all text, SIL OFL 1.1 (assets/fonts/OFL.txt). Every size is a multiple of its 8 px grid so
+ * glyphs stay crisp.
  */
 public final class Fonts implements Disposable {
     public final BitmapFont small;
     public final BitmapFont body;
     public final BitmapFont large;
     public final BitmapFont title;
-    private static final int SMALL = 14;
-    private static final int BODY = 20;
+    private static final int SMALL = 8;
+    private static final int BODY = 16;
     private static final int LARGE = 24;
     private static final int TITLE = 32;
 
@@ -28,20 +27,18 @@ public final class Fonts implements Disposable {
     private final BitmapFont[] fromTitle;
 
     public Fonts() {
-        var text = new FreeTypeFontGenerator(Gdx.files.internal("fonts/PixelifySans.ttf"));
-        var heading = new FreeTypeFontGenerator(Gdx.files.internal("fonts/PressStart2P-Regular.ttf"));
+        var generator = new FreeTypeFontGenerator(Gdx.files.internal("fonts/PressStart2P-Regular.ttf"));
         try {
-            small = generate(text, SMALL);
-            body = generate(text, BODY);
-            large = generate(heading, LARGE);
-            title = generate(heading, TITLE);
+            small = generate(generator, SMALL);
+            body = generate(generator, BODY);
+            large = generate(generator, LARGE);
+            title = generate(generator, TITLE);
             fromSmall = new BitmapFont[] {small};
             fromBody = new BitmapFont[] {body, small};
             fromLarge = new BitmapFont[] {large, body, small};
             fromTitle = new BitmapFont[] {title, large, body, small};
         } finally {
-            text.dispose();
-            heading.dispose();
+            generator.dispose();
         }
     }
 

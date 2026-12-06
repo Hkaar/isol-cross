@@ -76,6 +76,12 @@ public final class MapScreen extends BaseScreen {
         return t("hud.score", game.run().score().total());
     }
 
+    @Override
+    protected boolean onGearSlotClicked() {
+        game.showInventory();
+        return true;
+    }
+
     private float screenY(Vector2 p) {
         return VIEW_Y + p.y - scroll;
     }

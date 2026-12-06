@@ -87,6 +87,11 @@ public final class ShopScreen extends BaseScreen {
     }
 
     @Override
+    protected void onRunChanged() {
+        rebuild();
+    }
+
+    @Override
     protected void drawShapes(ShapeRenderer s) {
         int n = stock.size();
         float startX = (W - (n * CARD_W + (n - 1) * CARD_GAP)) / 2;

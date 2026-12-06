@@ -184,6 +184,21 @@ class RunStateTest {
     }
 
     @Test
+    void healingPotionDrinksOutsideCombat() {
+        var r = run(1);
+        r.setHp(50);
+        assertTrue(r.addPotion(PotionType.MANA));
+        assertTrue(r.addPotion(PotionType.HEALING));
+        assertFalse(r.drinkHealingPotion(0, 15));
+        assertTrue(r.drinkHealingPotion(1, 15));
+        assertEquals(60, r.hp());
+        assertEquals(List.of(PotionType.MANA), r.potions());
+        assertTrue(r.addPotion(PotionType.HEALING));
+        assertFalse(r.drinkHealingPotion(1, 15));
+        assertEquals(2, r.potions().size());
+    }
+
+    @Test
     void rewardGoldStaysInRange() {
         var r = run(3);
         for (int i = 0; i < 2000; i++) {

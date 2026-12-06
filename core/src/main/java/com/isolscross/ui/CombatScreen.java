@@ -18,6 +18,7 @@ import com.isolscross.combat.CombatSetup;
 import com.isolscross.combat.EnemyTier;
 import com.isolscross.combat.Foe;
 import com.isolscross.combat.ManualClock;
+import com.isolscross.combat.PotionType;
 import com.isolscross.items.Inscription;
 import com.isolscross.items.ItemId;
 import com.isolscross.map.NodeType;
@@ -182,6 +183,25 @@ public final class CombatScreen extends BaseScreen {
     @Override
     protected int shownShield() {
         return combat.shield();
+    }
+
+    @Override
+    protected boolean onPotionClicked(int index) {
+        if (combat.outcome() != Outcome.ONGOING) return true;
+        var potion = game.run().potions().get(index);
+        game.run().removePotion(index);
+        afterMove(combat.drink(potion));
+        return true;
+    }
+
+    @Override
+    protected String potionUseHint(PotionType type) {
+        return t("potion.use.combat");
+    }
+
+    @Override
+    protected boolean modalShowing() {
+        return combat.outcome() != Outcome.ONGOING;
     }
 
     private void tipGridHazards() {
@@ -473,6 +493,7 @@ public final class CombatScreen extends BaseScreen {
         combat.puzzle().type(character);
         game.audio.play(Audio.Sfx.TYPE);
         if (tutorial != null) tutorial.onTyped();
+        rebuildActions();
         return true;
     }
 
@@ -496,6 +517,7 @@ public final class CombatScreen extends BaseScreen {
             case Input.Keys.DOWN -> p.move(1, 0);
             default -> { return false; }
         }
+        if (combat.outcome() == Outcome.ONGOING) rebuildActions();
         return true;
     }
 
@@ -510,11 +532,13 @@ public final class CombatScreen extends BaseScreen {
         int r = (int) Math.floor((top - y) / cell);
         if (x >= left && y <= top && r < p.rows() && c < p.cols()) {
             p.select(r, c);
+            rebuildActions();
             return true;
         }
         for (var row : clueRows) {
             if (row.bounds().contains(x, y)) {
                 p.selectSlot(row.slot());
+                rebuildActions();
                 return true;
             }
         }
@@ -770,10 +794,13 @@ public final class CombatScreen extends BaseScreen {
                 float y = top - r * cell;
                 if (numbers[r][c] > 0) text(game.fonts.small, Palette.LETTER_LOCKED, Integer.toString(numbers[r][c]), x + 4, y - 4);
                 if (p.isCritical(r, c)) game.sprites.draw(game.batch, SpriteNames.TILE_CRITICAL, x + 3, y - cell + 3, markScale);
-                if (p.hasBurn(r, c)) game.sprites.draw(game.batch, SpriteNames.TILE_BURN, x + 3, y - cell + 3, markScale);
+                if (p.hasBurn(r, c)) {
+                    float burnY = y - cell + 3 + (p.isCritical(r, c) ? 12 * markScale + 1 : 0);
+                    game.sprites.draw(game.batch, SpriteNames.TILE_BURN, x + 3, burnY, markScale);
+                }
                 if (p.lockMoves(r, c) > 0) {
                     game.sprites.draw(game.batch, SpriteNames.TILE_LOCK, x + cell / 2 - 12, y - cell / 2 - 12, 2);
-                    text(game.fonts.small, Palette.CELL, Integer.toString(p.lockMoves(r, c)), x + cell - 14, y - cell + 12);
+                    text(game.fonts.small, Palette.CELL, Integer.toString(p.lockMoves(r, c)), x + cell / 2 + 14, y - cell / 2 + 6);
                 }
                 char ch = p.entry(r, c);
                 if (ch != 0) {
@@ -796,7 +823,9 @@ public final class CombatScreen extends BaseScreen {
         game.batch.setColor(Color.WHITE);
         textFit(game.fonts.large, Palette.TEXT, enemyName(), ENEMY_X, 664, ENEMY_W, Align.left);
         var trait = foe.isBoss() ? t("hud.trial", combat.phase(), combat.phaseCount()) + " - " + traitText() : traitText();
-        textWrapped(game.fonts.small, Palette.TEXT_DIM, trait, ENEMY_X, 634, ENEMY_W);
+        glyphs.setText(game.fonts.small, trait, 0, trait.length(), Palette.TEXT_DIM, ENEMY_W, Align.left, false, "...");
+        game.fonts.small.draw(game.batch, glyphs, ENEMY_X, 634);
+        hover(ENEMY_X, 618, ENEMY_W, 18, enemyName(), trait);
         SlotArt.icon(game.batch, game.sprites, ActionType.ATTACK, ENEMY_X + 8, 602, 16);
         text(body, Palette.HP, Integer.toString(combat.enemyDamage()), ENEMY_X + 24, 610);
         text(game.fonts.small, Palette.TEXT, counterText(), ENEMY_X + 88, 606);
@@ -819,9 +848,10 @@ public final class CombatScreen extends BaseScreen {
         float y = 188;
         boolean first = true;
         for (var line : log) {
-            if (y - 8 < 66 + PAD) break;
-            float h = textWrapped(game.fonts.small, first ? Palette.TEXT : Palette.TEXT_DIM, line, IN_X, y, IN_W);
-            y -= Math.max(18, h + 7);
+            glyphs.setText(game.fonts.small, line, first ? Palette.TEXT : Palette.TEXT_DIM, IN_W, Align.left, true);
+            if (y - glyphs.height < 66 + PAD) break;
+            game.fonts.small.draw(game.batch, glyphs, IN_X, y);
+            y -= Math.max(18, glyphs.height + 7);
             first = false;
         }
     }
@@ -834,7 +864,8 @@ public final class CombatScreen extends BaseScreen {
             game.batch.setColor(opts.get(i).enabled() ? Color.WHITE : Color.DARK_GRAY);
             game.sprites.draw(game.batch, a.sprite(), bnd.x + 6, bnd.y + (bnd.height - 16 * BUTTON_ICON_SCALE) / 2, BUTTON_ICON_SCALE);
             game.batch.setColor(Color.WHITE);
-            text(game.fonts.small, Palette.ACTIVE, Integer.toString(i + 1), bnd.x + bnd.width - 18, bnd.y + bnd.height - 10);
+            text(game.fonts.small, opts.get(i).enabled() ? Palette.ACTIVE : Palette.TEXT_DIM, Integer.toString(i + 1),
+                    bnd.x + bnd.width - 18, bnd.y + 18);
             textWrapped(game.fonts.small, opts.get(i).enabled() ? Palette.TEXT : Palette.TEXT_DIM, a.label(),
                     bnd.x + 60, bnd.y + bnd.height - 10, BUTTON_W - 64);
         }
@@ -850,16 +881,16 @@ public final class CombatScreen extends BaseScreen {
         var p = combat.puzzle();
         var slot = p.activeSlot();
         if (slot == null || combat.outcome() != Outcome.ONGOING) return;
-        String text;
         if (p.isSolved(slot)) {
-            text = t("preview.solved", label(slot));
-        } else {
-            text = t("preview", label(slot), t("action." + slot.type()), combat.preview(slot), t("unit." + slot.type()));
-            if (p.crossesCritical(slot)) text += " " + t("preview.critical");
+            textFit(game.fonts.body, Palette.TEXT, t("preview.solved", label(slot)), RIGHT_X + 30, 252,
+                    IN_X + IN_W - (RIGHT_X + 30), Align.left);
+            return;
         }
+        var text = t("preview", label(slot), t("action." + slot.type()), combat.preview(slot), t("unit." + slot.type()));
+        if (p.crossesCritical(slot)) text += " " + t("preview.critical");
         textFit(game.fonts.body, Palette.TEXT, text, RIGHT_X + 30, 252, IN_X + IN_W - (RIGHT_X + 30), Align.left);
         int crossings = p.solvedCells(slot);
-        String detail = !p.isSolved(slot) && crossings > 0
+        String detail = crossings > 0
                 ? t("preview.crossings", crossings)
                 : t(p.canSubmit() ? "preview.ready" : "preview.notReady");
         text(game.fonts.small, Palette.TEXT_DIM, detail, RIGHT_X + 30, 228);

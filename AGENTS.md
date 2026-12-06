@@ -72,7 +72,7 @@ Passive effects plug in through event hooks (`onWordComplete`, `onWordFailed`, `
 These are easy to break accidentally. Changing any of them is a design decision: ask first, and update `docs/SPEC.md` if the change is approved.
 
 **Moves and the enemy counter**
-- The combat screen currently has skill buttons only, with no potion or hint buttons (spec §3.2); the rules below for potions, hints, and idle assist stay in the engine but are inactive.
+- The combat screen has skill buttons and clickable top-bar potions, but no hint buttons (spec §3.2); the rules below for hints and idle assist stay in the engine but are inactive. Outside combat only the Healing Potion can be drunk.
 - Each of these decrements the enemy Action Counter by 1: submitting a word (right **or** wrong), using a skill, drinking a potion.
 - A word whose cells all become locked without being submitted (by solved crossing words, hints, or letter feedback) auto-completes. It is **not** a move and fires at 50% output.
 - Using a hint is **not** a move and costs no mana. Hints escalate per word: easier clue, then the first letter, then one random letter per hint. Charges refresh each combat and each boss phase.

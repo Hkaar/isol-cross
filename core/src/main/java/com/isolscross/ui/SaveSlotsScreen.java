@@ -36,6 +36,7 @@ public final class SaveSlotsScreen extends BaseScreen {
         for (int slot = 1; slot <= SaveSlots.COUNT; slot++) {
             if (slots[slot].status() == Info.Status.EMPTY) continue;
             int s = slot;
+            int index = options().size();
             addOption(t(pendingDelete == slot ? "slots.delete.confirm" : "slots.delete", slot), true, () -> {
                 if (pendingDelete == s) {
                     game.deleteSave(s);
@@ -43,7 +44,7 @@ public final class SaveSlotsScreen extends BaseScreen {
                     rebuild(0);
                 } else {
                     pendingDelete = s;
-                    rebuild(selectedOption());
+                    rebuild(index);
                 }
             });
         }

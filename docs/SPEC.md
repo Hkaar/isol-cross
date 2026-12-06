@@ -65,7 +65,7 @@ Isol's Cross is a single-player roguelike dungeon crawler in which combat is pla
   - Submitting a word, whether right or wrong.
   - Using an active skill.
   - Drinking a potion.
-- **Action row.** The combat screen has a bottom row of skill buttons only; there are no potion or hint buttons, so potions and hints cannot be used during combat. The engine rules for them (§3.8 idle assist, §4.2 potions, §4.7 hints) are kept but unreachable from the UI. Systems that now do nothing in a fight: shop and drop potions, hint charges, and idle assist. Whether to remove, rework, or restore them is open.
+- **Action row.** The combat screen has a bottom row of skill buttons. Potions are drunk by clicking them in the top bar, each counting as a move. There are no hint buttons, so hints cannot be used during combat; the engine rules for them (§3.8 idle assist, §4.7 hints) are kept but unreachable from the UI. Systems that now do nothing in a fight: hint charges and idle assist.
 - **What doesn't count.** Using a hint (§4.7) and auto-completing a word are never moves.
 - **Submitting a word.** A word is submitted when the player fills its last empty cell and confirms (Enter). Correct words lock their letters and fire their action. On an incorrect word, letters in the right position lock in place (per-letter feedback) and the rest clear, so every guess makes progress.
 - **Brain Freeze (wrong guess).** Besides costing a move with no action, a wrong guess *may* trigger a random event. By default nothing happens; the chance and the event pool come from three sources:
@@ -189,7 +189,7 @@ Each floor is a procedurally generated directed acyclic graph (DAG) with 3–4 p
 | Clue Reroll | 1 mana | Replaces the current clue with an alternate clue from the clue bank (§5.1, step 3) |
 | Cross-Slash | 3 mana | Fills one intersecting letter and deals splash damage to the enemy |
 
-**Potions.** *(Currently unusable in combat, §3.2.)* One-use consumables. Each use counts as a move.
+**Potions.** One-use consumables, drunk by clicking them in the top bar. In combat each use counts as a move. Outside combat only the Healing Potion can be drunk, and not at full HP.
 
 | Potion | Effect |
 | :--- | :--- |

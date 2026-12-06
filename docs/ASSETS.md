@@ -65,7 +65,7 @@ PNG in `assets/art/`; without one the game keeps its flat drawing (`ui/UiSkin.ja
 
 ## Already present
 
-Fonts (Pixelify Sans for text, Press Start 2P for headings; both OFL) and `uiskin`.
+Font (Press Start 2P, OFL) and `uiskin`.
 
 ## Licensing
 

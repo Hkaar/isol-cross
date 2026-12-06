@@ -346,6 +346,13 @@ public class IsolsCross extends Game {
         switchTo(new RunEndScreen(this, runUpdate));
     }
 
+    /** Healing Potion outside combat (spec §4.2); other potions only work in a fight. False when nothing happened. */
+    public boolean drinkOutsideCombat(int index) {
+        if (!run.drinkHealingPotion(index, balance.healingPotionHp())) return false;
+        saveIfActive();
+        return true;
+    }
+
     /** A live run (not a practice fight, not lost, starting skill chosen) is saved; anything else isn't. */
     private void saveIfActive() {
         if (run != null && activeSlot > 0 && !practice && !runLost && !run.skills().isEmpty()) autosave();

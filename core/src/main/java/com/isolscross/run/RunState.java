@@ -248,6 +248,14 @@ public final class RunState {
         potions.remove(index);
     }
 
+    /** Drinks the Healing Potion at {@code index} between fights. False, changing nothing, if it isn't one or HP is full. */
+    public boolean drinkHealingPotion(int index, int heal) {
+        if (potions.get(index) != PotionType.HEALING || hp >= maxHp) return false;
+        potions.remove(index);
+        setHp(hp + heal);
+        return true;
+    }
+
     public PotionType randomPotion() {
         return POTIONS[rng.nextInt(POTIONS.length)];
     }

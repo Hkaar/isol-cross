@@ -16,7 +16,9 @@ import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.scenes.scene2d.utils.ScissorStack;
 import com.isolscross.IsolsCross;
+import com.isolscross.combat.PotionType;
 import com.isolscross.items.EquipSlot;
+import com.isolscross.items.ItemState;
 import com.isolscross.ui.art.SpriteNames;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -269,6 +271,7 @@ abstract class BaseScreen extends ScreenAdapter {
                     }
                     return true;
                 }
+                if (topBarTouch(touch.x, touch.y)) return true;
                 for (int i = 0; i < options.size(); i++) {
                     if (options.get(i).bounds().contains(touch)) return choose(i);
                 }
@@ -366,6 +369,37 @@ abstract class BaseScreen extends ScreenAdapter {
     /** Mouse wheel; positive {@code amountY} means the wheel was turned toward the user. */
     protected boolean onScroll(float amountY) { return false; }
 
+    /** Top-bar potion click. Default: drink a Healing Potion between fights; a refused drink still consumes the click. */
+    protected boolean onPotionClicked(int index) {
+        if (game.drinkOutsideCombat(index)) {
+            game.audio.play(Audio.Sfx.POTION);
+            onRunChanged();
+        }
+        return true;
+    }
+
+    /** Click on a top-bar equipment or relic slot; false lets the click fall through. */
+    protected boolean onGearSlotClicked() { return false; }
+
+    /** Run state changed outside the screen's own options (e.g. a potion was drunk). */
+    protected void onRunChanged() {}
+
+    /** A screen-owned modal (combat Victory/Defeat) covers the top bar. */
+    protected boolean modalShowing() { return false; }
+
+    /** Last sentence of a top-bar potion tooltip: how it can be used here. */
+    protected String potionUseHint(PotionType type) {
+        return t(type == PotionType.HEALING ? "potion.use.heal" : "potion.use.combatOnly");
+    }
+
+    /** Item name with its strengthening and inscriptions. */
+    protected String itemTitle(ItemState item) {
+        var sb = new StringBuilder(t("item." + item.id()));
+        if (item.strengthens() > 0) sb.append(" ").append(t("inventory.strengthened", item.strengthens()));
+        for (var i : item.inscriptions()) sb.append(" [").append(t("inscription." + i)).append("]");
+        return sb.toString();
+    }
+
     /** The pointer in virtual coordinates, as of the start of this frame. */
     protected Vector2 pointer() { return mouse; }
 
@@ -450,7 +484,7 @@ abstract class BaseScreen extends ScreenAdapter {
         drawText();
         game.batch.end();
         drawOverlay();
-        if (hovered != null && overlay == Overlay.NONE && tips.isEmpty()) drawHoverTip();
+        if (hovered != null && overlay == Overlay.NONE && tips.isEmpty() && !modalShowing()) drawHoverTip();
         drawTip();
         camera.position.sub(shake, shake * 0.5f, 0);
         camera.update();
@@ -473,6 +507,16 @@ abstract class BaseScreen extends ScreenAdapter {
     private static final float EQUIP_X = SLOT_X + 140;
     private static final float RELIC_X = EQUIP_X + 136;
     protected static final float HP_WIDTH = 22 + 7 * 16;
+
+    private boolean topBarTouch(float x, float y) {
+        if (topBarInfo() == null || modalShowing() || y < 682 || y > 718) return false;
+        var run = game.run();
+        for (int i = 0; i < run.potions().size(); i++) {
+            if (x >= SLOT_X + 40 * i && x <= SLOT_X + 40 * i + 36) return onPotionClicked(i);
+        }
+        if (x >= EQUIP_X && x < RELIC_X + 6 * 40) return onGearSlotClicked();
+        return false;
+    }
 
     private void chromeShapes(ShapeRenderer s) {
         var title = bannerTitle();
@@ -523,7 +567,7 @@ abstract class BaseScreen extends ScreenAdapter {
         for (int i = 0; i < run.potions().size(); i++) {
             var type = run.potions().get(i);
             game.sprites.draw(game.batch, SpriteNames.potion(type), SLOT_X + 2 + 40 * i, 684, 2);
-            hover(SLOT_X + 40 * i, 682, 36, 36, t("potion." + type), t("potion.desc." + type));
+            hover(SLOT_X + 40 * i, 682, 36, 36, t("potion." + type), t("potion.desc." + type) + " " + potionUseHint(type));
         }
         int g = 0;
         for (var slot : EquipSlot.values()) {
@@ -531,7 +575,7 @@ abstract class BaseScreen extends ScreenAdapter {
             float x = EQUIP_X + 40 * g++;
             if (item == null) continue;
             game.sprites.draw(game.batch, SpriteNames.item(item.id()), x + 2, 684, 2);
-            hover(x, 682, 36, 36, t("item." + item.id()), t("item.desc." + item.id()));
+            hover(x, 682, 36, 36, itemTitle(item), t("item.desc." + item.id()));
         }
         int shown = Math.min(6, run.relics().size());
         for (int i = 0; i < shown; i++) {
@@ -698,11 +742,18 @@ abstract class BaseScreen extends ScreenAdapter {
 
     private void listText(BitmapFont font, List<Option> list, MenuNav n) {
         float cap = game.fonts.cap(font);
+        var small = game.fonts.small;
         for (int i = 0; i < list.size(); i++) {
             var o = list.get(i);
             var b = o.bounds();
             var color = !o.enabled() ? Palette.TEXT_DIM : i == n.selected() ? Palette.ACTIVE : Palette.TEXT;
             textFit(font, color, o.label(), b.x + 44, b.y + (b.height + cap) / 2, b.width - 88, Align.center);
+            var key = list == overlayOptions ? rowLabel(i) : (i < 9 ? Integer.toString(i + 1) : "");
+            if (!key.isEmpty()) {
+                small.setColor(Palette.TEXT_DIM);
+                small.draw(game.batch, key, b.x, b.y + (b.height + game.fonts.cap(small)) / 2, b.width - 4,
+                        Align.right, false);
+            }
         }
     }
 
