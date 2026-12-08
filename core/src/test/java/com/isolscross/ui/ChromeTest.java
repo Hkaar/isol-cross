@@ -29,4 +29,11 @@ class ChromeTest {
         // Too tall to fit above or below the cursor: the top edge is pinned so the bottom stays on screen.
         assertEquals(708f, Chrome.tipTop(100, 700));
     }
+
+    @Test
+    void tipWidthFitsContentBetweenMinAndMax() {
+        assertEquals(180f, Chrome.tipWidth(60, 80, 12));
+        assertEquals(244f, Chrome.tipWidth(120, 220, 12));
+        assertEquals(340f, Chrome.tipWidth(160, 500, 12));
+    }
 }

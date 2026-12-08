@@ -9,21 +9,24 @@ import com.isolscross.ui.art.SpriteNames;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Pilgrim Merchant (Shop): potions, equipment, relics, and a skill (spec §4.1, §9), shown as cards. */
+/** Pilgrim Merchant (Shop): potions, equipment, relics, and a skill (spec §4.1, §9), shown as compact cards. */
 public final class ShopScreen extends BaseScreen {
-    private static final float CARD_W = 188;
-    private static final float CARD_H = 280;
-    private static final float CARD_GAP = 12;
-    /** Inner text margin; tighter than {@code PAD} so names like "Thesaurus Blade" fit at full size. */
-    private static final float CARD_PAD = 8;
-    private static final float CARD_Y = 240;
+    private static final int COLS = 3;
+    private static final float CARD_W = 368;
+    private static final float CARD_H = 128;
+    private static final float CARD_GAP_X = 20;
+    private static final float ROW1_Y = 388;
+    private static final float ROW2_Y = 228;
+    private static final float CARD_PAD = 12;
 
     private final List<ShopOffer> stock;
+    private final boolean[] sold;
     private String message = "";
 
     public ShopScreen(IsolsCross game) {
         super(game);
         stock = new ArrayList<>(game.run().rollShopStock());
+        sold = new boolean[stock.size()];
         tip("node.SHOP");
         rebuild();
     }
@@ -56,16 +59,18 @@ public final class ShopScreen extends BaseScreen {
         clearOptions();
         var run = game.run();
         boolean pouchFull = run.potions().size() >= run.rules().potionCarryLimit();
-        for (var offer : List.copyOf(stock)) {
-            boolean blocked = run.gold() < offer.price() || (offer instanceof ShopOffer.Potion && pouchFull);
-            addOption(name(offer), !blocked, () -> buy(offer));
+        for (int i = 0; i < stock.size(); i++) {
+            var offer = stock.get(i);
+            boolean blocked = sold[i] || run.gold() < offer.price() || (offer instanceof ShopOffer.Potion && pouchFull);
+            int idx = i;
+            addOption(name(offer), !blocked, () -> buy(idx, offer));
         }
-        addOption(t("leave"), true, game::finishNode);
+        addPrimaryOption(t("leave"), true, game::finishNode);
     }
 
-    private void buy(ShopOffer offer) {
+    private void buy(int idx, ShopOffer offer) {
         if (game.run().buy(offer)) {
-            stock.remove(offer);
+            sold[idx] = true;
             message = t("shop.bought", name(offer));
             switch (offer) {
                 case ShopOffer.Item i -> tip((i.item().isRelic() ? "relic." : "item.") + i.item());
@@ -94,41 +99,70 @@ public final class ShopScreen extends BaseScreen {
     @Override
     protected void drawShapes(ShapeRenderer s) {
         int n = stock.size();
-        float startX = (W - (n * CARD_W + (n - 1) * CARD_GAP)) / 2;
         var opts = options();
-        for (int i = 0; i < n; i++) opts.get(i).bounds().set(startX + i * (CARD_W + CARD_GAP), CARD_Y, CARD_W, CARD_H);
-        opts.get(n).bounds().set(W / 2 - 150, 190, 300, 40);
-        drawOptionShapes(s);
+        for (int i = 0; i < n; i++) {
+            int row = i / COLS;
+            int col = i % COLS;
+            int rowCount = Math.min(COLS, n - row * COLS);
+            float startX = (W - (rowCount * CARD_W + (rowCount - 1) * CARD_GAP_X)) / 2;
+            float x = startX + col * (CARD_W + CARD_GAP_X);
+            float y = row == 0 ? ROW1_Y : ROW2_Y;
+            var b = opts.get(i).bounds().set(x, y, CARD_W, CARD_H);
+            boolean enabled = opts.get(i).enabled();
+            var look = !enabled ? Chrome.Look.DISABLED
+                    : (i == selectedOption() || b.contains(pointer())) ? Chrome.Look.HOVER : Chrome.Look.NORMAL;
+            chrome.button(s, b, look);
+        }
+        layoutPrimaryOption(n);
+        drawPrimaryOptionShape(s, n);
+        messageBox(s, message, 156);
     }
 
     @Override
     protected void drawText() {
-        textCentered(game.fonts.body, Palette.TEXT_DIM, t("shop.prompt"), 600);
+        textCentered(game.fonts.body, Palette.TEXT_DIM, t("shop.prompt"), 588);
         var opts = options();
+        var run = game.run();
+        boolean pouchMaxed = run.potions().size() >= run.rules().potionCarryLimit();
         for (int i = 0; i < stock.size(); i++) {
             var offer = stock.get(i);
             var b = opts.get(i).bounds();
+            boolean isSold = sold[i];
+            boolean canAfford = run.gold() >= offer.price();
+            boolean pouchFull = !isSold && offer instanceof ShopOffer.Potion && pouchMaxed;
             boolean enabled = opts.get(i).enabled();
+            boolean active = enabled && (i == selectedOption() || b.contains(pointer()));
+
+            // Left column: item sprite + gold price directly beneath it
             game.batch.setColor(enabled ? Color.WHITE : Color.GRAY);
-            game.sprites.draw(game.batch, sprite(offer), b.x + b.width / 2 - 32, 440, 4);
+            game.sprites.draw(game.batch, sprite(offer), b.x + 24, b.y + b.height - 62, 3);
             game.batch.setColor(Color.WHITE);
-            var fg = enabled ? Palette.TEXT : Palette.TEXT_DIM;
-            textFit(game.fonts.body, fg, name(offer), b.x + CARD_PAD, 430, CARD_W - 2 * CARD_PAD, Align.left);
-            textWrapped(game.fonts.small, Palette.TEXT_DIM, description(offer), b.x + CARD_PAD, 400, CARD_W - 2 * CARD_PAD);
-            game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, b.x + CARD_PAD, CARD_Y + 20, 1);
-            text(game.fonts.body, game.run().gold() >= offer.price() ? fg : Palette.WRONG, t("shop.price", offer.price()),
-                    b.x + CARD_PAD + 24, CARD_Y + 32);
-            if (i < 9) text(game.fonts.small, Palette.ACTIVE, Integer.toString(i + 1), b.x + CARD_PAD + 2, CARD_Y + CARD_H - 12);
+            if (isSold) {
+                textFit(game.fonts.small, Palette.TEXT_DIM, t("shop.sold"), b.x + 10, b.y + 32, 76, Align.center);
+            } else {
+                String priceStr = t("shop.price", offer.price());
+                float priceW = 20 + textWidth(game.fonts.body, priceStr);
+                float priceX = Math.max(b.x + 8, b.x + 48 - priceW / 2);
+                game.batch.setColor(canAfford ? Color.WHITE : Color.GRAY);
+                game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, priceX, b.y + 22, 1);
+                game.batch.setColor(Color.WHITE);
+                var priceColor = !canAfford ? Palette.WRONG : active ? Palette.ACTIVE : Palette.TEXT;
+                text(game.fonts.body, priceColor, priceStr, priceX + 20, b.y + 38);
+            }
+
+            // Right column: name, short description, and non-color state label when blocked
+            float tx = b.x + 96;
+            float tw = b.width - 96 - CARD_PAD;
+            var nameColor = !enabled ? Palette.TEXT_DIM : active ? Palette.ACTIVE : Palette.TEXT;
+            textFit(game.fonts.body, nameColor, name(offer), tx, b.y + b.height - 14, tw, Align.left);
+            textWrapped(game.fonts.small, Palette.TEXT_DIM, description(offer), tx, b.y + b.height - 40, tw);
+            if (!isSold && !canAfford) {
+                text(game.fonts.small, Palette.TEXT_DIM, t("shop.cantAfford"), tx, b.y + 22);
+            } else if (pouchFull) {
+                text(game.fonts.small, Palette.TEXT_DIM, t("shop.pouchFull"), tx, b.y + 22);
+            }
         }
-        var leave = opts.get(stock.size());
-        var lb = leave.bounds();
-        text(game.fonts.body, Palette.TEXT, leave.label(), lb.x + 16, lb.y + (lb.height + game.fonts.cap(game.fonts.body)) / 2);
-        if (stock.size() < 9) {
-            var small = game.fonts.small;
-            small.setColor(Palette.TEXT_DIM);
-            small.draw(game.batch, Integer.toString(stock.size() + 1), lb.x, lb.y + (lb.height + game.fonts.cap(small)) / 2, lb.width - 12,
-                    Align.right, false);
-        }
-        textCentered(game.fonts.body, Palette.ACTIVE, message, 140);
+        drawPrimaryOptionText(stock.size());
+        messageText(message, 156);
     }
 }

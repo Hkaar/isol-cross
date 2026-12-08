@@ -36,6 +36,8 @@ abstract class BaseScreen extends ScreenAdapter {
     protected final IsolsCross game;
     protected final FitViewport viewport = new FitViewport(W, H);
     protected static final float PAD = 12;
+    /** Row height and vertical pitch for plain option lists. */
+    protected static final float OPTION_PITCH = 34;
     private final float[] fitWidths = new float[4];
     protected final GlyphLayout glyphs = new GlyphLayout();
     private final Vector2 touch = new Vector2();
@@ -46,6 +48,13 @@ abstract class BaseScreen extends ScreenAdapter {
     private boolean settingsFromPause;
     private boolean confirmClearRecords;
     private String overlayMessage = "";
+    private float overlayX, overlayY, overlayW, overlayH, overlayBannerW, overlayMsgTop, overlayHelpTop;
+    private String overlayTitle = "";
+    private String overlayHelp = "";
+    private int primaryOption = -1;
+    private float tipBlink;
+    private boolean pendingCursor;
+    private float cursorX, cursorY;
     protected final Chrome chrome;
     private final MenuNav nav = new MenuNav();
     private final MenuNav overlayNav = new MenuNav();
@@ -71,10 +80,17 @@ abstract class BaseScreen extends ScreenAdapter {
 
     protected void clearOptions() {
         options.clear();
+        primaryOption = -1;
     }
 
     protected void addOption(String label, boolean enabled, Runnable action) {
         options.add(new Option(label, enabled, action, new Rectangle()));
+    }
+
+    /** Adds an option placed at the standard bottom-right primary button spot and drawn framed. */
+    protected void addPrimaryOption(String label, boolean enabled, Runnable action) {
+        primaryOption = options.size();
+        addOption(label, enabled, action);
     }
 
     protected List<Option> options() {
@@ -90,6 +106,7 @@ abstract class BaseScreen extends ScreenAdapter {
     private boolean dismissTip() {
         if (tips.isEmpty()) return false;
         tips.removeFirst();
+        tipBlink = 0;
         return true;
     }
 
@@ -177,9 +194,33 @@ abstract class BaseScreen extends ScreenAdapter {
             });
             addPauseOption(t("back"), this::closeSettings);
         }
+        layoutOverlay();
+    }
+
+    private void layoutOverlay() {
+        overlayTitle = t(overlay == Overlay.PAUSE ? "pause.title" : "settings.title");
+        overlayHelp = t(overlay == Overlay.PAUSE ? "pause.help" : "settings.help");
+        overlayBannerW = textWidth(game.fonts.large, overlayTitle) + 96;
+        float maxRowW = 0;
+        for (var o : overlayOptions) maxRowW = Math.max(maxRowW, textWidth(game.fonts.body, o.label()));
+        overlayW = Math.max(500, Math.min(720, Math.max(overlayBannerW + 64, maxRowW + 104)));
+        float innerW = overlayW - 32;
+        float topPad = 36;
+        float rowsH = overlayOptions.size() * OPTION_PITCH;
+        float msgGap = overlayMessage.isEmpty() ? 0 : 12;
+        float msgH = overlayMessage.isEmpty() ? 0 : wrappedHeight(game.fonts.body, overlayMessage, innerW);
+        float helpGap = 14;
+        float helpH = wrappedHeight(game.fonts.small, overlayHelp, innerW);
+        float bottomPad = 18;
+        overlayH = topPad + rowsH + msgGap + msgH + helpGap + helpH + bottomPad;
+        overlayX = (W - overlayW) / 2;
+        overlayY = Math.min(Math.round((H - overlayH) / 2f), 672 - 22 - overlayH);
+        float rowTop = overlayY + overlayH - topPad;
         for (int i = 0; i < overlayOptions.size(); i++) {
-            overlayOptions.get(i).bounds().set(W / 2 - 300, 590 - (i + 1) * 37, 600, 37);
+            overlayOptions.get(i).bounds().set(overlayX + 16, rowTop - (i + 1) * OPTION_PITCH, innerW, OPTION_PITCH);
         }
+        overlayMsgTop = rowTop - rowsH - msgGap;
+        overlayHelpTop = overlayY + bottomPad + helpH;
     }
 
     private void volume(String labelKey, String which) {
@@ -193,15 +234,10 @@ abstract class BaseScreen extends ScreenAdapter {
     private static final int[] ROW_KEYS = {Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3, Input.Keys.NUM_4,
         Input.Keys.NUM_5, Input.Keys.NUM_6, Input.Keys.NUM_7, Input.Keys.NUM_8, Input.Keys.NUM_9, Input.Keys.NUM_0,
         Input.Keys.MINUS};
-    private static final String[] ROW_LABELS = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"};
 
     private static int rowIndex(int keycode) {
         for (int i = 0; i < ROW_KEYS.length; i++) if (ROW_KEYS[i] == keycode) return i;
         return -1;
-    }
-
-    protected static String rowLabel(int index) {
-        return index < ROW_LABELS.length ? ROW_LABELS[index] : "";
     }
 
     /** A settings row: runs the change, then redraws the rows so their labels show the new values. */
@@ -465,6 +501,8 @@ abstract class BaseScreen extends ScreenAdapter {
         game.shapes.setProjectionMatrix(camera.combined);
         game.batch.setProjectionMatrix(camera.combined);
         if (overlay == Overlay.NONE) update(delta);
+        if (tips.isEmpty()) tipBlink = 0;
+        else tipBlink += delta;
         nav.sync(enabledFlags(options));
         overlayNav.sync(enabledFlags(overlayOptions));
         hovered = null;
@@ -480,6 +518,11 @@ abstract class BaseScreen extends ScreenAdapter {
         game.shapes.end();
         game.batch.begin();
         chrome.flush(game.batch);
+        if (pendingCursor) {
+            game.batch.end();
+            drawPendingCursor();
+            game.batch.begin();
+        }
         chromeText();
         drawText();
         game.batch.end();
@@ -533,13 +576,13 @@ abstract class BaseScreen extends ScreenAdapter {
         s.rect(0, TOP_BAR_Y - 4, W, 2);
         var run = game.run();
         for (int i = 0; i < run.rules().potionCarryLimit(); i++) {
-            chrome.slot(s, SLOT_X + 40 * i, 682, 36, i < run.potions().size());
+            if (i >= run.potions().size()) chrome.slotOutline(s, SLOT_X + 40 * i, 682, 36);
         }
         int g = 0;
         for (var slot : EquipSlot.values()) {
-            chrome.slot(s, EQUIP_X + 40 * g++, 682, 36, run.equipped().get(slot) != null);
+            if (run.equipped().get(slot) == null) chrome.slotOutline(s, EQUIP_X + 40 * g, 682, 36);
+            g++;
         }
-        for (int i = 0; i < Math.min(6, run.relics().size()); i++) chrome.slot(s, RELIC_X + 40 * i, 682, 36, true);
     }
 
     private void chromeText() {
@@ -599,9 +642,10 @@ abstract class BaseScreen extends ScreenAdapter {
     }
 
     private void drawHoverTip() {
-        float w = 340;
-        glyphs.setText(game.fonts.small, hovered.body(), Palette.TEXT, w - 24, Align.left, true);
-        float h = glyphs.height + 54;
+        float w = Chrome.tipWidth(textWidth(game.fonts.body, hovered.title()),
+                textWidth(game.fonts.small, hovered.body()), PAD);
+        glyphs.setText(game.fonts.small, hovered.body(), Palette.TEXT, w - 2 * PAD, Align.left, true);
+        float h = glyphs.height + 48;
         float x = Chrome.tipX(mouse.x, w);
         float top = Chrome.tipTop(mouse.y, h);
         Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -610,54 +654,58 @@ abstract class BaseScreen extends ScreenAdapter {
         game.shapes.end();
         game.batch.begin();
         chrome.flush(game.batch);
-        game.fonts.small.draw(game.batch, glyphs, x + PAD, top - 40);
+        game.fonts.small.draw(game.batch, glyphs, x + PAD, top - 36);
         textFit(game.fonts.body, Palette.ACTIVE, hovered.title(), x + PAD, top - 12, w - 2 * PAD, Align.left);
         game.batch.end();
     }
 
-    /** Background slot name: the screen class minus "Screen", lowercased (bg_combat, bg_map, ...). */
-    private String backgroundName() {
+    /** Background slot name: the screen class minus "Screen", lowercased (bg_combat, bg_map, ...). Override to reuse another screen's art. */
+    protected String backgroundName() {
         return getClass().getSimpleName().replace("Screen", "").toLowerCase();
     }
 
     private void drawOverlayMenu() {
-        float px = W / 2 - 340;
-        var title = t(overlay == Overlay.PAUSE ? "pause.title" : "settings.title");
-        glyphs.setText(game.fonts.large, title);
-        float bannerW = glyphs.width + 96;
         Gdx.gl.glEnable(GL20.GL_BLEND);
         game.shapes.begin(ShapeRenderer.ShapeType.Filled);
         game.shapes.setColor(Palette.OVERLAY);
         game.shapes.rect(0, 0, W, H);
-        chrome.panel(game.shapes, px, 40, 680, 600);
-        chrome.banner(game.shapes, W / 2, 640, bannerW, 44);
-        listShapes(game.shapes, game.fonts.body, overlayOptions, overlayNav);
+        chrome.panel(game.shapes, overlayX, overlayY, overlayW, overlayH);
+        chrome.banner(game.shapes, W / 2, overlayY + overlayH, overlayBannerW, 44);
         game.shapes.end();
         game.batch.begin();
         chrome.flush(game.batch);
         game.fonts.large.setColor(Palette.PARCHMENT_INK);
-        game.fonts.large.draw(game.batch, title, 0, 640 + 12, W, Align.center, false);
+        game.fonts.large.draw(game.batch, overlayTitle, 0, overlayY + overlayH + 12, W, Align.center, false);
+        listShapes(game.shapes, game.fonts.body, overlayOptions, overlayNav);
         listText(game.fonts.body, overlayOptions, overlayNav);
-        textCentered(game.fonts.body, Palette.ACTIVE, overlayMessage, 108);
-        textFit(game.fonts.small, Palette.TEXT_DIM, t(overlay == Overlay.PAUSE ? "pause.help" : "settings.help"), px + PAD, 78, 680 - 2 * PAD, Align.center);
+        if (!overlayMessage.isEmpty()) {
+            glyphs.setText(game.fonts.body, overlayMessage, Palette.ACTIVE, overlayW - 32, Align.center, true);
+            game.fonts.body.draw(game.batch, glyphs, overlayX + 16, overlayMsgTop);
+        }
+        glyphs.setText(game.fonts.small, overlayHelp, Palette.TEXT_DIM, overlayW - 32, Align.center, true);
+        game.fonts.small.draw(game.batch, glyphs, overlayX + 16, overlayHelpTop);
         game.batch.end();
     }
 
     private void drawTip() {
         if (tips.isEmpty()) return;
-        float w = 760;
+        float w = 960;
         float x = (W - w) / 2;
-        glyphs.setText(game.fonts.body, tips.peekFirst(), Palette.TEXT, w - 40, Align.left, true);
-        float h = glyphs.height + 70;
-        float y = 40;
+        glyphs.setText(game.fonts.body, tips.peekFirst(), Palette.TEXT, w - 64, Align.left, true);
+        float h = Math.max(104, glyphs.height + 44);
+        float y = 24;
         Gdx.gl.glEnable(GL20.GL_BLEND);
         game.shapes.begin(ShapeRenderer.ShapeType.Filled);
-        chrome.panel(game.shapes, x, y, w, h, Palette.ACTIVE);
+        chrome.dialogueBox(game.shapes, x, y, w, h);
+        if (tipBlink % 1.2f < 0.85f) {
+            float mx = x + w - 24;
+            float my = y + 18;
+            game.shapes.setColor(Palette.ACTIVE);
+            game.shapes.triangle(mx - 7, my + 5, mx + 7, my + 5, mx, my - 5);
+        }
         game.shapes.end();
         game.batch.begin();
-        chrome.flush(game.batch);
-        game.fonts.body.draw(game.batch, glyphs, x + 20, y + h - 20);
-        text(game.fonts.small, Palette.TEXT_DIM, t("tip.dismiss"), x + 20, y + 22);
+        game.fonts.body.draw(game.batch, glyphs, x + 28, y + h - 20);
         game.batch.end();
     }
 
@@ -683,38 +731,73 @@ abstract class BaseScreen extends ScreenAdapter {
     /** Lays out the option menu as rows starting at (x, top); call from drawShapes before drawing. */
     protected void layoutOptions(float x, float top, float width) {
         float y = top;
-        for (var o : options) {
-            o.bounds().set(x, y - 40, width, 36);
-            y -= 44;
+        for (int i = 0; i < options.size(); i++) {
+            if (i == primaryOption) continue;
+            options.get(i).bounds().set(x, y - OPTION_PITCH, width, OPTION_PITCH);
+            y -= OPTION_PITCH;
         }
+        if (primaryOption >= 0) layoutPrimaryOption(primaryOption);
+    }
+
+    /** Positions option {@code index} at the standard bottom-right primary button spot (180..340 x 44). */
+    protected void layoutPrimaryOption(int index) {
+        if (index < 0 || index >= options.size()) return;
+        var o = options.get(index);
+        float w = Math.max(180, Math.min(340, textWidth(game.fonts.body, o.label()) + 56));
+        o.bounds().set(W - 32 - w, 24, w, 44);
     }
 
     protected void drawOptionShapes(ShapeRenderer s) {
+        if (primaryOption >= 0) drawPrimaryOptionShape(s, primaryOption);
+        int selected = nav.selected();
+        if (selected < 0 || selected >= options.size() || selected == primaryOption) return;
+        var o = options.get(selected);
+        if (!o.enabled()) return;
+        var b = o.bounds();
+        queueCursor(b.x + 12, b.y + b.height / 2);
+    }
+
+    /** Draws the framed primary button for option {@code index}; shapes pass. */
+    protected void drawPrimaryOptionShape(ShapeRenderer s, int index) {
+        if (index < 0 || index >= options.size()) return;
+        var o = options.get(index);
+        var look = !o.enabled() ? Chrome.Look.DISABLED
+                : (index == nav.selected() || o.bounds().contains(mouse)) ? Chrome.Look.HOVER : Chrome.Look.NORMAL;
+        chrome.primaryButton(s, o.bounds(), look);
+    }
+
+    /** Plain option labels with selection color and no keycap digits; cursor comes from {@link #drawOptionShapes}. */
+    protected void drawOptionText() {
+        flushPendingCursorInBatch();
+        var font = game.fonts.body;
+        float cap = game.fonts.cap(font);
         for (int i = 0; i < options.size(); i++) {
+            if (i == primaryOption) {
+                drawPrimaryOptionText(i);
+                continue;
+            }
             var o = options.get(i);
-            var look = !o.enabled() ? Chrome.Look.DISABLED : i == nav.selected() ? Chrome.Look.HOVER : Chrome.Look.NORMAL;
-            chrome.button(s, o.bounds(), look);
+            var b = o.bounds();
+            var color = !o.enabled() ? Palette.TEXT_DIM : i == nav.selected() ? Palette.ACTIVE : Palette.TEXT;
+            textFit(font, color, o.label(), b.x + 28, b.y + (b.height + cap) / 2, b.width - 36, Align.left);
         }
     }
 
-    /** Option labels with a keycap digit on the right; the frames come from {@link #drawOptionShapes}. */
-    protected void drawOptionText() {
-        for (int i = 0; i < options.size(); i++) {
-            var o = options.get(i);
-            var b = o.bounds();
-            textFit(game.fonts.body, o.enabled() ? Palette.TEXT : Palette.TEXT_DIM, o.label(), b.x + 16, b.y + (b.height + game.fonts.cap(game.fonts.body)) / 2, b.width - 16 - 40, Align.left);
-            if (i < 9) {
-                var small = game.fonts.small;
-                small.setColor(Palette.TEXT_DIM);
-                small.draw(game.batch, Integer.toString(i + 1), b.x, b.y + (b.height + game.fonts.cap(small)) / 2, b.width - 12, Align.right, false);
-            }
-        }
+    /** Draws the centered label for primary option {@code index}; text pass. */
+    protected void drawPrimaryOptionText(int index) {
+        if (index < 0 || index >= options.size()) return;
+        var o = options.get(index);
+        var b = o.bounds();
+        boolean active = index == nav.selected() || o.bounds().contains(mouse);
+        var color = !o.enabled() ? Palette.TEXT_DIM : active ? Palette.ACTIVE : Palette.TEXT;
+        textFit(game.fonts.body, color, o.label(), b.x + 16, b.y + (b.height + game.fonts.cap(game.fonts.body)) / 2,
+                b.width - 32, Align.center);
     }
 
     /** Plain centered list menu: rows of {@code pitch} px starting below {@code top}. */
     protected void layoutMenuList(float centerX, float top, float pitch) {
         for (int i = 0; i < options.size(); i++) {
-            options.get(i).bounds().set(centerX - 320, top - (i + 1) * pitch, 640, pitch);
+            options.get(i).bounds().set(centerX - 380, top - (i + 1) * pitch, 760, pitch);
         }
     }
 
@@ -728,33 +811,48 @@ abstract class BaseScreen extends ScreenAdapter {
 
     private void listShapes(ShapeRenderer s, BitmapFont font, List<Option> list, MenuNav n) {
         int i = n.selected();
-        if (i < 0 || i >= list.size()) return;
+        if (i < 0 || i >= list.size() || !list.get(i).enabled()) return;
         var o = list.get(i);
         var b = o.bounds();
-        var f = fitFont(o.label(), b.width - 88, font);
+        float maxTextW = b.width - 56;
+        var f = fitFont(o.label(), maxTextW, font);
         glyphs.setText(f, o.label());
-        float half = Math.min(glyphs.width, b.width - 88) / 2;
+        float half = Math.min(glyphs.width, maxTextW) / 2;
         float cx = b.x + b.width / 2;
         float cy = b.y + b.height / 2;
-        chrome.arrow(s, cx - half - 28, cy, true, Palette.ACTIVE);
-        chrome.arrow(s, cx + half + 16, cy, false, Palette.ACTIVE);
+        queueCursor(cx - half - 20, cy);
     }
 
     private void listText(BitmapFont font, List<Option> list, MenuNav n) {
+        flushPendingCursorInBatch();
         float cap = game.fonts.cap(font);
-        var small = game.fonts.small;
         for (int i = 0; i < list.size(); i++) {
             var o = list.get(i);
             var b = o.bounds();
             var color = !o.enabled() ? Palette.TEXT_DIM : i == n.selected() ? Palette.ACTIVE : Palette.TEXT;
-            textFit(font, color, o.label(), b.x + 44, b.y + (b.height + cap) / 2, b.width - 88, Align.center);
-            var key = list == overlayOptions ? rowLabel(i) : (i < 9 ? Integer.toString(i + 1) : "");
-            if (!key.isEmpty()) {
-                small.setColor(Palette.TEXT_DIM);
-                small.draw(game.batch, key, b.x, b.y + (b.height + game.fonts.cap(small)) / 2, b.width - 4,
-                        Align.right, false);
-            }
+            textFit(font, color, o.label(), b.x + 28, b.y + (b.height + cap) / 2, b.width - 56, Align.center);
         }
+    }
+
+    private void queueCursor(float cx, float cy) {
+        pendingCursor = true;
+        cursorX = cx;
+        cursorY = cy;
+    }
+
+    private void flushPendingCursorInBatch() {
+        if (!pendingCursor) return;
+        game.batch.end();
+        drawPendingCursor();
+        game.batch.begin();
+    }
+
+    private void drawPendingCursor() {
+        pendingCursor = false;
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        game.shapes.begin(ShapeRenderer.ShapeType.Filled);
+        chrome.soulCursor(game.shapes, cursorX, cursorY, Palette.ACTIVE);
+        game.shapes.end();
     }
 
     /** A bar's frame slot over its fill, plus a HUD icon at its left end. Text pass. */
@@ -822,19 +920,43 @@ abstract class BaseScreen extends ScreenAdapter {
         font.draw(game.batch, s, x, top, w, Align.center, false);
     }
 
-    private float messageHeight(String msg) {
-        glyphs.setText(game.fonts.body, msg, Palette.ACTIVE, 968, Align.left, true);
-        return glyphs.height + 32;
+    /** Measures single-line width of {@code text} in {@code font} without drawing. */
+    protected float textWidth(BitmapFont font, String text) {
+        if (text == null || text.isEmpty()) return 0;
+        glyphs.setText(font, text);
+        return glyphs.width;
     }
 
-    /** Framed box for a one-off result message; no-op when blank. Shapes pass. */
+    /** Measures wrapped height of {@code text} at {@code maxWidth} without drawing. */
+    protected float wrappedHeight(BitmapFont font, String text, float maxWidth) {
+        if (text == null || text.isEmpty()) return 0;
+        glyphs.setText(font, text, Palette.TEXT, maxWidth, Align.left, true);
+        return glyphs.height;
+    }
+
+    /** Draws a panel anchored at (x, top) sized to {@code contentHeight} plus vertical padding; returns bottom y. */
+    protected float panelForContent(ShapeRenderer s, float x, float top, float w, float contentHeight) {
+        float h = contentHeight + 2 * PAD;
+        float y = top - h;
+        chrome.panel(s, x, y, w, h);
+        return y;
+    }
+
+    private float messageWidth(String msg) {
+        return Math.max(360, Math.min(1000, textWidth(game.fonts.body, msg) + 32));
+    }
+
+    /** Framed box for a one-off result message sized to its text; no-op when blank. Shapes pass. */
     protected void messageBox(ShapeRenderer s, String msg, float top) {
         if (msg == null || msg.isBlank()) return;
-        chrome.panel(s, 140, top - messageHeight(msg), 1000, messageHeight(msg));
+        float w = messageWidth(msg);
+        float h = wrappedHeight(game.fonts.body, msg, w - 32) + 32;
+        chrome.panel(s, (W - w) / 2, top - h, w, h);
     }
 
     protected void messageText(String msg, float top) {
         if (msg == null || msg.isBlank()) return;
-        textWrapped(game.fonts.body, Palette.ACTIVE, msg, 156, top - 16, 968);
+        float w = messageWidth(msg);
+        textWrapped(game.fonts.body, Palette.ACTIVE, msg, (W - w) / 2 + 16, top - 16, w - 32);
     }
 }

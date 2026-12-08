@@ -660,11 +660,17 @@ public final class CombatScreen extends BaseScreen {
     protected void drawShapes(ShapeRenderer s) {
         chrome.panel(s, PANEL_X, 268, PANEL_W, 298);
         chrome.panel(s, PANEL_X, 206, PANEL_W, 58);
-        if (tutorial == null) chrome.panel(s, PANEL_X, 66, PANEL_W, 134);
+        if (tutorial == null && !log.isEmpty()) chrome.panel(s, PANEL_X, 66, PANEL_W, 134);
         drawGrid(s);
         drawBars(s);
         drawClueShapes(s);
-        if (combat.outcome() == Outcome.ONGOING) drawOptionShapes(s);
+        if (combat.outcome() == Outcome.ONGOING) {
+            var opts = options();
+            for (int i = 0; i < opts.size(); i++) {
+                var o = opts.get(i);
+                chrome.button(s, o.bounds(), !o.enabled() ? Chrome.Look.DISABLED : (i == selectedOption() || o.bounds().contains(pointer())) ? Chrome.Look.HOVER : Chrome.Look.NORMAL);
+            }
+        }
     }
 
     private void drawGrid(ShapeRenderer s) {

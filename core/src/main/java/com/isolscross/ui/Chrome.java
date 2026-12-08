@@ -58,12 +58,54 @@ final class Chrome {
         }
     }
 
+    /** Framed primary action button (Proceed/Leave/Back) with distinct hover and disabled states. */
+    void primaryButton(ShapeRenderer s, Rectangle b, Look look) {
+        button(s, b, look);
+    }
+
     void slot(ShapeRenderer s, float x, float y, float size, boolean filled) {
         if (game.skin.has(UiSkin.SLOT)) {
             queue.add(new Queued(UiSkin.SLOT, x, y, size, size));
             return;
         }
         framed(s, x, y, size, size, 3, filled ? Palette.FRAME : Palette.BAR_BACK, Palette.BACKGROUND);
+    }
+
+    /** Faint pixel-rounded outline for an empty top-bar slot (potion or equipment). */
+    void slotOutline(ShapeRenderer s, float x, float y, float size) {
+        s.setColor(Palette.SLOT_OUTLINE);
+        s.rect(x + 3, y + size - 2, size - 6, 2);
+        s.rect(x + 3, y, size - 6, 2);
+        s.rect(x, y + 3, 2, size - 6);
+        s.rect(x + size - 2, y + 3, 2, size - 6);
+        s.rect(x + 1, y + 1, 2, 2);
+        s.rect(x + size - 3, y + 1, 2, 2);
+        s.rect(x + 1, y + size - 3, 2, 2);
+        s.rect(x + size - 3, y + size - 3, 2, 2);
+    }
+
+    /** Undertale-style dialogue box: dark outer edge, thick light border, near-black fill. */
+    void dialogueBox(ShapeRenderer s, float x, float y, float w, float h) {
+        s.setColor(Palette.EDGE_DARK);
+        s.rect(x - 2, y - 2, w + 4, h + 4);
+        s.setColor(Palette.TEXT);
+        s.rect(x, y, w, h);
+        s.setColor(Palette.DIALOGUE_FILL);
+        s.rect(x + 4, y + 4, w - 8, h - 8);
+    }
+
+    /** Pixel Isol's cross cursor (14x14 px) centered at (cx, cy). */
+    void soulCursor(ShapeRenderer s, float cx, float cy, Color c) {
+        float x = Math.round(cx);
+        float y = Math.round(cy);
+        s.setColor(Palette.EDGE_DARK);
+        s.rect(x - 1, y - 8, 4, 14);
+        s.rect(x - 6, y - 3, 14, 4);
+        s.setColor(c);
+        s.rect(x - 2, y - 7, 4, 14);
+        s.rect(x - 7, y - 2, 14, 4);
+        s.setColor(Palette.CRITICAL);
+        s.rect(x - 1, y - 1, 2, 2);
     }
 
     void banner(ShapeRenderer s, float cx, float cy, float w, float h) {
@@ -79,12 +121,6 @@ final class Chrome {
         s.setColor(Palette.PARCHMENT_SHADE);
         s.rect(cx - w / 2, cy + h / 2 - 2, w, 2);
         s.rect(cx - w / 2, cy - h / 2, w, 2);
-    }
-
-    void arrow(ShapeRenderer s, float x, float cy, boolean pointsRight, Color c) {
-        s.setColor(c);
-        if (pointsRight) s.triangle(x, cy - 8, x, cy + 8, x + 12, cy);
-        else s.triangle(x + 12, cy - 8, x + 12, cy + 8, x, cy);
     }
 
     void parchment(ShapeRenderer s, float x, float y, float w, float h) {
@@ -109,6 +145,10 @@ final class Chrome {
         s.setColor(color);
         s.rect(x + c, y, w - 2 * c, h);
         s.rect(x, y + c, w, h - 2 * c);
+    }
+
+    static float tipWidth(float titleWidth, float bodyWidth, float pad) {
+        return Math.max(180, Math.min(340, Math.max(titleWidth, bodyWidth) + 2 * pad));
     }
 
     static float tipX(float mouseX, float w) {

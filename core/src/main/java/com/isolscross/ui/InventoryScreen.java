@@ -2,12 +2,12 @@ package com.isolscross.ui;
 
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
-import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.utils.Align;
 import com.isolscross.IsolsCross;
 import com.isolscross.items.EquipSlot;
 import com.isolscross.items.ItemState;
+import com.isolscross.items.SkillId;
 import com.isolscross.run.RunState;
 import com.isolscross.ui.art.SpriteNames;
 import java.util.ArrayList;
@@ -15,31 +15,31 @@ import java.util.List;
 
 /** Equipment, relics, and skills; click an equipment card to equip or unequip it between nodes (spec §4.2). */
 public final class InventoryScreen extends BaseScreen {
-    private static final Rectangle RELICS = new Rectangle(40, 316, 680, 288);
-    private static final Rectangle SKILLS = new Rectangle(40, 28, 680, 276);
-    private static final Rectangle EQUIP = new Rectangle(760, 96, 480, 508);
-    private static final float CARD_X = 772, CARD_W = 456, CARD_H = 148, CARD_GAP = 8, CARD_TOP = 568;
-    private static final float ROW_H = 76;
-    private static final float WHEEL_PIXELS = 40;
+    private static final float PANEL_TOP = 602;
+    private static final float LEFT_X = 40;
+    private static final float LEFT_W = 600;
+    private static final float RIGHT_X = 668;
+    private static final float RIGHT_W = 572;
+    private static final float SECTION_GAP = 16;
+    private static final float HEADER_H = 28;
+
+    private static final float RELIC_CELL = 56;
+    private static final float RELIC_GAP = 10;
+    private static final int RELIC_COLS = 8;
+
+    private static final float SKILL_GAP = 10;
+    private static final float CARD_GAP = 8;
+    private static final float EMPTY_SLOT_H = 44;
 
     private final List<EquipSlot> cardSlots = new ArrayList<>();
-    private final Rectangle emptyCard = new Rectangle();
-
-    /** Scroll offsets in pixels, 0 at the top of each list. */
-    private float relicScroll;
-    private float skillScroll;
+    private final Rectangle[] slotRects = new Rectangle[EquipSlot.values().length];
+    private final float[] skillRowTops = new float[SkillId.values().length];
+    private float skillsTop;
 
     public InventoryScreen(IsolsCross game) {
         super(game);
+        for (int i = 0; i < slotRects.length; i++) slotRects[i] = new Rectangle();
         rebuild();
-    }
-
-    private static float listH(Rectangle panel) {
-        return panel.height - 42;
-    }
-
-    private static Rectangle cardRect(int slotOrdinal, Rectangle out) {
-        return out.set(CARD_X, CARD_TOP - (slotOrdinal + 1) * CARD_H - slotOrdinal * CARD_GAP, CARD_W, CARD_H);
     }
 
     private static ItemState ownedInSlot(RunState run, EquipSlot slot) {
@@ -68,7 +68,7 @@ public final class InventoryScreen extends BaseScreen {
                 preselect(keep);
             });
         }
-        addOption(t("back"), true, game::showMap);
+        addPrimaryOption(t("back"), true, game::showMap);
     }
 
     @Override
@@ -81,77 +81,93 @@ public final class InventoryScreen extends BaseScreen {
         return t("hud.score", game.run().score().total());
     }
 
-    @Override
-    protected boolean onScroll(float amountY) {
-        var p = pointer();
-        if (RELICS.contains(p)) {
-            relicScroll = MathUtils.clamp(relicScroll + amountY * WHEEL_PIXELS, 0,
-                    maxScroll(game.run().relics().size(), listH(RELICS)));
-            return true;
-        }
-        if (SKILLS.contains(p)) {
-            skillScroll = MathUtils.clamp(skillScroll + amountY * WHEEL_PIXELS, 0,
-                    maxScroll(game.run().skills().size(), listH(SKILLS)));
-            return true;
-        }
-        return false;
+    private float relicsContentHeight(int count) {
+        if (count == 0) return HEADER_H + 14;
+        int rows = (count + RELIC_COLS - 1) / RELIC_COLS;
+        return HEADER_H + rows * RELIC_CELL + (rows - 1) * RELIC_GAP;
     }
 
-    private static float maxScroll(int rows, float listH) {
-        return Math.max(0, rows * ROW_H - listH);
+    private float skillRowHeight(SkillId skill) {
+        float descW = LEFT_W - 2 * PAD - 60;
+        float descH = wrappedHeight(game.fonts.small, t("skill.desc." + skill), descW);
+        return Math.max(52, 26 + descH + 6);
     }
 
-    private void scrollBar(ShapeRenderer s, Rectangle panel, int rows, float scroll) {
-        float listH = listH(panel);
-        float max = maxScroll(rows, listH);
-        if (max <= 0) return;
-        float thumb = listH * listH / (listH + max);
-        s.setColor(Palette.EDGE_DARK);
-        s.rect(panel.x + panel.width - 12, panel.y + 4, 4, listH);
-        s.setColor(Palette.ACTIVE);
-        s.rect(panel.x + panel.width - 12, panel.y + 4 + listH - thumb - (listH - thumb) * scroll / max, 4, thumb);
+    private float skillsContentHeight(List<SkillId> skills) {
+        if (skills.isEmpty()) return HEADER_H + 14;
+        float h = HEADER_H;
+        for (int i = 0; i < skills.size(); i++) {
+            if (i > 0) h += SKILL_GAP;
+            h += skillRowHeight(skills.get(i));
+        }
+        return h;
+    }
+
+    private float equipCardHeight(ItemState item) {
+        float descW = RIGHT_W - 2 * PAD - 84;
+        float descH = wrappedHeight(game.fonts.small, t("item.desc." + item.id()), descW);
+        return Math.max(88, 58 + descH + 10);
     }
 
     @Override
     protected void drawShapes(ShapeRenderer s) {
         var run = game.run();
-        chrome.panel(s, EQUIP.x, EQUIP.y, EQUIP.width, EQUIP.height);
-        chrome.panel(s, RELICS.x, RELICS.y, RELICS.width, RELICS.height);
-        chrome.panel(s, SKILLS.x, SKILLS.y, SKILLS.width, SKILLS.height);
-        scrollBar(s, RELICS, run.relics().size(), relicScroll);
-        scrollBar(s, SKILLS, run.skills().size(), skillScroll);
-        var opts = options();
+
+        // Relics panel sized to content
+        float relicsBottom = panelForContent(s, LEFT_X, PANEL_TOP, LEFT_W, relicsContentHeight(run.relics().size()));
+        float relicTopY = PANEL_TOP - PAD - HEADER_H;
+        for (int i = 0; i < run.relics().size(); i++) {
+            int col = i % RELIC_COLS;
+            int row = i / RELIC_COLS;
+            float rx = LEFT_X + PAD + col * (RELIC_CELL + RELIC_GAP);
+            float ry = relicTopY - RELIC_CELL - row * (RELIC_CELL + RELIC_GAP);
+            chrome.slot(s, rx, ry, RELIC_CELL, true);
+        }
+
+        // Skills panel sized to content
+        skillsTop = relicsBottom - SECTION_GAP;
+        panelForContent(s, LEFT_X, skillsTop, LEFT_W, skillsContentHeight(run.skills()));
+        float sy = skillsTop - PAD - HEADER_H;
+        for (int i = 0; i < run.skills().size(); i++) {
+            skillRowTops[i] = sy;
+            sy -= skillRowHeight(run.skills().get(i)) + SKILL_GAP;
+        }
+
+        // Equipment panel sized to its 3 slots (cards for owned items, compact outlines for empty slots)
         var slots = EquipSlot.values();
+        float equipContentH = HEADER_H;
         for (int i = 0; i < slots.length; i++) {
+            if (i > 0) equipContentH += CARD_GAP;
+            var item = ownedInSlot(run, slots[i]);
+            equipContentH += item != null ? equipCardHeight(item) : EMPTY_SLOT_H;
+        }
+        panelForContent(s, RIGHT_X, PANEL_TOP, RIGHT_W, equipContentH);
+
+        var opts = options();
+        float cardX = RIGHT_X + PAD;
+        float cardW = RIGHT_W - 2 * PAD;
+        float cy = PANEL_TOP - PAD - HEADER_H;
+        for (int i = 0; i < slots.length; i++) {
+            var item = ownedInSlot(run, slots[i]);
             int k = cardSlots.indexOf(slots[i]);
-            if (k >= 0) {
-                cardRect(i, opts.get(k).bounds());
+            if (item != null && k >= 0) {
+                float h = equipCardHeight(item);
+                var b = opts.get(k).bounds().set(cardX, cy - h, cardW, h);
+                slotRects[i].set(b);
+                boolean active = k == selectedOption() || b.contains(pointer());
+                chrome.button(s, b, active ? Chrome.Look.HOVER : Chrome.Look.NORMAL);
+                cy -= h + CARD_GAP;
             } else {
-                var r = cardRect(i, emptyCard);
-                chrome.panel(s, r.x, r.y, r.width, r.height);
+                var r = slotRects[i].set(cardX, cy - EMPTY_SLOT_H, cardW, EMPTY_SLOT_H);
+                Hud.outline(s, r.x, r.y, r.width, r.height, 2, Palette.SLOT_OUTLINE);
+                chrome.slotOutline(s, r.x + 10, r.y + (EMPTY_SLOT_H - 32) / 2, 32);
+                cy -= EMPTY_SLOT_H + CARD_GAP;
             }
         }
-        opts.get(cardSlots.size()).bounds().set(760, 40, 480, 40);
-        drawOptionShapes(s);
-    }
 
-    private record Row(String sprite, String name, String desc) {}
-
-    private void drawList(Rectangle panel, List<Row> rows, float scroll, String emptyKey) {
-        var body = game.fonts.body;
-        var small = game.fonts.small;
-        float top = panel.y + panel.height - 38;
-        if (rows.isEmpty()) text(small, Palette.TEXT_DIM, t(emptyKey), 56, top - 12);
-        beginClip(panel.x + 4, panel.y + 4, panel.width - 20, listH(panel));
-        for (int i = 0; i < rows.size(); i++) {
-            float rowTop = top + scroll - i * ROW_H;
-            if (rowTop < panel.y || rowTop - ROW_H > top) continue;
-            var row = rows.get(i);
-            game.sprites.draw(game.batch, row.sprite(), 56, rowTop - 50, 3);
-            text(body, Palette.TEXT, row.name(), 116, rowTop - 8);
-            textWrapped(small, Palette.TEXT_DIM, row.desc(), 116, rowTop - 32, 540);
-        }
-        endClip();
+        int backIndex = cardSlots.size();
+        layoutPrimaryOption(backIndex);
+        drawPrimaryOptionShape(s, backIndex);
     }
 
     @Override
@@ -159,53 +175,76 @@ public final class InventoryScreen extends BaseScreen {
         var run = game.run();
         var body = game.fonts.body;
         var small = game.fonts.small;
-        text(body, Palette.ACTIVE, t("inventory.equipment"), 776, 592);
-        var opts = options();
+
+        // Relics
+        text(body, Palette.ACTIVE, t("inventory.relics"), LEFT_X + PAD, PANEL_TOP - PAD);
+        if (run.relics().isEmpty()) {
+            text(small, Palette.TEXT_DIM, t("inventory.none"), LEFT_X + PAD, PANEL_TOP - PAD - HEADER_H - 2);
+        } else {
+            float relicTopY = PANEL_TOP - PAD - HEADER_H;
+            for (int i = 0; i < run.relics().size(); i++) {
+                var relic = run.relics().get(i);
+                int col = i % RELIC_COLS;
+                int row = i / RELIC_COLS;
+                float rx = LEFT_X + PAD + col * (RELIC_CELL + RELIC_GAP);
+                float ry = relicTopY - RELIC_CELL - row * (RELIC_CELL + RELIC_GAP);
+                game.sprites.draw(game.batch, SpriteNames.item(relic), rx + 4, ry + 4, 3);
+                hover(rx, ry, RELIC_CELL, RELIC_CELL, t("item." + relic), t("item.desc." + relic));
+            }
+        }
+
+        // Skills
+        text(body, Palette.ACTIVE, t("inventory.skills"), LEFT_X + PAD, skillsTop - PAD);
+        if (run.skills().isEmpty()) {
+            text(small, Palette.TEXT_DIM, t("inventory.none"), LEFT_X + PAD, skillsTop - PAD - HEADER_H - 2);
+        } else {
+            float textX = LEFT_X + PAD + 60;
+            float textW = LEFT_W - 2 * PAD - 60;
+            for (int i = 0; i < run.skills().size(); i++) {
+                var skill = run.skills().get(i);
+                float rowTop = skillRowTops[i];
+                float rowH = skillRowHeight(skill);
+                game.sprites.draw(game.batch, SpriteNames.skill(skill), LEFT_X + PAD, rowTop - (rowH + 48) / 2, 3);
+                String costText = t("skill.cost", game.itemRules.skillCost(skill));
+                float costW = textWidth(small, costText);
+                float costX = LEFT_X + LEFT_W - PAD - costW;
+                game.sprites.draw(game.batch, SpriteNames.ICON_FAITH, costX - 20, rowTop - 16, 1);
+                text(small, Palette.FAITH, costText, costX, rowTop - 4);
+                textFit(body, Palette.TEXT, t("skill." + skill), textX, rowTop, textW - costW - 28, Align.left);
+                textWrapped(small, Palette.TEXT_DIM, t("skill.desc." + skill), textX, rowTop - 24, textW);
+            }
+        }
+
+        // Equipment
+        text(body, Palette.ACTIVE, t("inventory.equipment"), RIGHT_X + PAD, PANEL_TOP - PAD);
         var equipped = run.equipped();
         var slots = EquipSlot.values();
         for (int i = 0; i < slots.length; i++) {
             var slot = slots[i];
+            var r = slotRects[i];
             int k = cardSlots.indexOf(slot);
             if (k >= 0) {
                 var item = ownedInSlot(run, slot);
                 var id = item.id();
                 boolean on = equipped.get(slot) != null && equipped.get(slot).id() == id;
-                var b = opts.get(k).bounds();
+                boolean active = k == selectedOption() || r.contains(pointer());
                 game.batch.setColor(on ? Color.WHITE : Color.GRAY);
-                game.sprites.draw(game.batch, SpriteNames.item(id), b.x + 12, b.y + b.height - 60, 3);
+                game.sprites.draw(game.batch, SpriteNames.item(id), r.x + 12, r.y + (r.height - 48) / 2, 3);
                 game.batch.setColor(Color.WHITE);
-                text(small, Palette.TEXT_DIM, t("slot." + slot), b.x + 76, b.y + b.height - 14);
-                if (k < 9) text(small, Palette.ACTIVE, Integer.toString(k + 1), b.x + b.width - 20, b.y + b.height - 14);
-                textFit(body, Palette.TEXT, itemTitle(item), b.x + 76, b.y + b.height - 38, b.width - 88, Align.left);
-                text(small, on ? Palette.ACTIVE : Palette.TEXT_DIM,
-                        t(on ? "inventory.state.equipped" : "inventory.state.unequipped"),
-                        b.x + 76, b.y + b.height - 62);
-                textWrapped(small, Palette.TEXT_DIM, t("item.desc." + id), b.x + 12, b.y + b.height - 78, b.width - 24);
+                text(small, Palette.TEXT_DIM, t("slot." + slot), r.x + 72, r.y + r.height - 10);
+                small.setColor(on ? Palette.ACTIVE : Palette.TEXT_DIM);
+                small.draw(game.batch, t(on ? "inventory.state.equipped" : "inventory.state.unequipped"),
+                        r.x + 72, r.y + r.height - 10, r.width - 84, Align.right, false);
+                textFit(body, active ? Palette.ACTIVE : Palette.TEXT, itemTitle(item),
+                        r.x + 72, r.y + r.height - 28, r.width - 84, Align.left);
+                textWrapped(small, Palette.TEXT_DIM, t("item.desc." + id),
+                        r.x + 72, r.y + r.height - 52, r.width - 84);
             } else {
-                var r = cardRect(i, emptyCard);
-                text(small, Palette.TEXT_DIM, t("slot." + slot), r.x + 76, r.y + r.height - 14);
-                text(body, Palette.TEXT_DIM, t("inventory.empty"), r.x + 76, r.y + r.height - 38);
+                text(small, Palette.TEXT_DIM, t("slot." + slot), r.x + 54, r.y + r.height - 10);
+                text(small, Palette.TEXT_DIM, t("inventory.empty"), r.x + 54, r.y + 18);
             }
         }
-        text(body, Palette.ACTIVE, t("inventory.relics"), 56, RELICS.y + RELICS.height - 12);
-        var relicRows = new ArrayList<Row>();
-        for (var relic : run.relics()) {
-            relicRows.add(new Row(SpriteNames.item(relic), t("item." + relic), t("item.desc." + relic)));
-        }
-        drawList(RELICS, relicRows, relicScroll, "inventory.none");
-        text(body, Palette.ACTIVE, t("inventory.skills"), 56, SKILLS.y + SKILLS.height - 12);
-        var skillRows = new ArrayList<Row>();
-        for (var skill : run.skills()) {
-            skillRows.add(new Row(SpriteNames.skill(skill), t("skill." + skill), t("skill.desc." + skill)));
-        }
-        drawList(SKILLS, skillRows, skillScroll, "inventory.none");
-        var back = opts.get(cardSlots.size());
-        var lb = back.bounds();
-        text(body, Palette.TEXT, back.label(), lb.x + 16, lb.y + (lb.height + game.fonts.cap(body)) / 2);
-        if (cardSlots.size() < 9) {
-            small.setColor(Palette.TEXT_DIM);
-            small.draw(game.batch, Integer.toString(cardSlots.size() + 1), lb.x,
-                    lb.y + (lb.height + game.fonts.cap(small)) / 2, lb.width - 12, Align.right, false);
-        }
+
+        drawPrimaryOptionText(cardSlots.size());
     }
 }

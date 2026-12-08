@@ -35,6 +35,8 @@ public final class Palette {
     public static final Color CRITICAL = new Color(1f, 0.85f, 0.3f, 1f);
     public static final Color LOCK_SHADE = new Color(0.1f, 0.09f, 0.12f, 0.7f);
     public static final Color TOPBAR = new Color(0.07f, 0.065f, 0.10f, 1f);
+    public static final Color DIALOGUE_FILL = new Color(0.05f, 0.045f, 0.07f, 0.96f);
+    public static final Color SLOT_OUTLINE = new Color(0.62f, 0.50f, 0.28f, 0.32f);
     public static final Color FRAME = new Color(0.62f, 0.50f, 0.28f, 1f);
     public static final Color EDGE_LIGHT = new Color(0.30f, 0.27f, 0.36f, 1f);
     public static final Color EDGE_DARK = new Color(0.07f, 0.06f, 0.09f, 1f);

@@ -213,3 +213,18 @@ tasks.withType(JavaExec.class).configureEach {
 if(enableGraalNative == 'true') {
   apply from: file("nativeimage.gradle")
 }
+// Developer tool: screenshots of every screen into build/ui-tour, with saves isolated in a scratch home.
+tasks.register('uiTour', JavaExec) {
+  group = 'application'
+  description = 'Captures a PNG of every game screen into lwjgl3/build/ui-tour.'
+  mainClass = 'com.isolscross.lwjgl3.UiTour'
+  classpath = sourceSets.main.runtimeClasspath
+  workingDir = rootProject.file('assets').path
+  def outDir = layout.buildDirectory.dir('ui-tour').get().asFile
+  def home = layout.buildDirectory.dir('ui-tour-home').get().asFile
+  args outDir.absolutePath
+  jvmArgs += "--enable-native-access=ALL-UNNAMED"
+  jvmArgs += "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"
+  jvmArgs += "-Duser.home=${home.absolutePath}"
+  doFirst { delete home; outDir.mkdirs() }
+}

@@ -26,6 +26,7 @@ public final class MainMenuScreen extends BaseScreen {
         addOption(t("menu.tutorial"), true, game::replayTutorial);
         addOption(t("settings.title"), true, this::openSettings);
         addOption(t("menu.quit"), true, Gdx.app::exit);
+        preselect(0);
     }
 
     @Override
