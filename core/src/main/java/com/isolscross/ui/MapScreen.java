@@ -1,3 +1,6 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.ui;
 
 import com.badlogic.gdx.Input;
@@ -8,7 +11,10 @@ import com.badlogic.gdx.math.Vector2;
 import com.isolscross.IsolsCross;
 import com.isolscross.map.MapNode;
 import com.isolscross.map.NodeType;
+import com.badlogic.gdx.utils.Align;
 import com.isolscross.ui.art.SpriteNames;
+import com.isolscross.ui.kit.Box;
+import com.isolscross.ui.kit.Theme;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -20,20 +26,21 @@ import java.util.Map;
  * A floor taller than the parchment scrolls with the mouse wheel or Page Up/Page Down.
  */
 public final class MapScreen extends BaseScreen {
-    private static final float PARCHMENT_X = 24;
-    private static final float PARCHMENT_Y = 78;
-    private static final float PARCHMENT_W = 1232;
-    private static final float PARCHMENT_H = 530;
-    private static final float VIEW_X = 40;
-    private static final float VIEW_Y = 92;
-    private static final float VIEW_W = 1188;
-    private static final float VIEW_H = 502;
-    private static final float MAP_X = 76;
-    private static final float MAP_W = 1116;
+    private static final Box PARCHMENT = new Box(24, 140, 1232, 464);
+    private static final float VIEW_X = PARCHMENT.x() + 16;
+    private static final float VIEW_Y = PARCHMENT.y() + 14;
+    private static final float VIEW_W = PARCHMENT.w() - 44;
+    private static final float VIEW_H = PARCHMENT.h() - 28;
+    private static final float MAP_X = VIEW_X + 36;
+    private static final float MAP_W = VIEW_W - 72;
+    private static final float LEGEND_COL_W = 336;
+    private static final float LEGEND_ROW_H = 28;
+    private static final float LEGEND_TOP = 128;
+    private static final int LEGEND_COLS = 3;
     private static final float NODE_R = 36;
     private static final int NODE_SCALE = 4;
     private static final float STEP = 130;
-    private static final float MARGIN = 64;
+    private static final float CONTENT_MARGIN = 64;
     private static final float WHEEL_PIXELS = 60;
 
     /** Node centers in content coordinates: x on screen, y up from the bottom of the scrolled content. */
@@ -50,10 +57,10 @@ public final class MapScreen extends BaseScreen {
         int paths = 0;
         for (var n : map.nodes()) paths = Math.max(paths, n.path() + 1);
         float bossDepth = map.boss().depth();
-        float contentH = Math.max(VIEW_H, 2 * MARGIN + bossDepth * STEP);
+        float contentH = Math.max(VIEW_H, 2 * CONTENT_MARGIN + bossDepth * STEP);
         scrollMax = contentH - VIEW_H;
         for (var n : map.nodes()) {
-            float y = MARGIN + (contentH - 2 * MARGIN) * n.depth() / bossDepth;
+            float y = CONTENT_MARGIN + (contentH - 2 * CONTENT_MARGIN) * n.depth() / bossDepth;
             float x = n.type() == NodeType.BOSS ? MAP_X + MAP_W / 2 : MAP_X + MAP_W * (n.path() + 0.5f) / paths;
             positions.put(n, new Vector2(x, y));
         }
@@ -149,7 +156,7 @@ public final class MapScreen extends BaseScreen {
     protected void drawShapes(ShapeRenderer s) {
         var run = game.run();
         var map = run.map();
-        chrome.parchment(s, PARCHMENT_X, PARCHMENT_Y, PARCHMENT_W, PARCHMENT_H);
+        ui.chrome.parchment(s, PARCHMENT.x(), PARCHMENT.y(), PARCHMENT.w(), PARCHMENT.h());
         var opts = options();
         for (int i = 0; i < choices.size(); i++) {
             var p = positions.get(choices.get(i));
@@ -159,7 +166,6 @@ public final class MapScreen extends BaseScreen {
             if (top > bottom) opts.get(i).bounds().set(p.x - NODE_R, bottom, 2 * NODE_R, top - bottom);
             else opts.get(i).bounds().set(0, 0, 0, 0);
         }
-        layoutPrimaryOption(choices.size());
 
         var ink = Palette.PARCHMENT_INK;
         beginClip(s, VIEW_X, VIEW_Y, VIEW_W, VIEW_H);
@@ -215,7 +221,6 @@ public final class MapScreen extends BaseScreen {
             s.setColor(ink);
             s.rect(VIEW_X + VIEW_W + 4, VIEW_Y + (VIEW_H - thumb) * scroll / scrollMax, 4, thumb);
         }
-        drawPrimaryOptionShape(s, choices.size());
     }
 
     @Override
@@ -227,28 +232,30 @@ public final class MapScreen extends BaseScreen {
             float py = screenY(p);
             game.batch.setColor(run.visited().contains(n) ? Color.GRAY : Color.WHITE);
             float half = 8 * NODE_SCALE;
-            game.sprites.draw(game.batch, nodeSprite(n.type()), p.x - half, py - half, NODE_SCALE);
+            ui.sprite(nodeSprite(n.type()), p.x - half, py - half, NODE_SCALE);
             if (visible(p)) hover(p.x - NODE_R, py - NODE_R, 2 * NODE_R, 2 * NODE_R, t("node." + n.type()), t("tip.node." + n.type()));
         }
         game.batch.setColor(Color.WHITE);
         for (int i = 0; i < choices.size(); i++) {
             var p = positions.get(choices.get(i));
-            text(game.fonts.body, Palette.PARCHMENT_INK, Integer.toString(i + 1), p.x + NODE_R + 12, screenY(p) + 8);
+            ui.text(game.fonts.body, Palette.PARCHMENT_INK, Integer.toString(i + 1), p.x + NODE_R + 12, screenY(p) + 8);
         }
         endClip();
 
-        float lx = PARCHMENT_X;
-        var small = game.fonts.small;
-        for (var type : NodeType.values()) {
+        var body = game.fonts.body;
+        var types = NodeType.values();
+        for (int i = 0; i < types.length; i++) {
+            var type = types[i];
             String label = t("node." + type);
-            float itemW = 20 + textWidth(small, label);
-            game.sprites.draw(game.batch, nodeSprite(type), lx, 48, 1);
-            text(small, Palette.TEXT_DIM, label, lx + 20, 60);
-            hover(lx, 46, itemW, 20, label, t("tip.node." + type));
-            lx += itemW + 18;
+            float x = Theme.MARGIN + (i % LEGEND_COLS) * LEGEND_COL_W;
+            float top = LEGEND_TOP - (i / LEGEND_COLS) * LEGEND_ROW_H;
+            var row = Box.fromTop(x, top, LEGEND_COL_W, LEGEND_ROW_H);
+            ui.sprite(nodeSprite(type), x, row.cy() - 8, 1);
+            float textX = x + 16 + Theme.ICON_GAP;
+            ui.label(body, Palette.TEXT_DIM, label, new Box(textX, row.y(), LEGEND_COL_W - 16 - Theme.ICON_GAP, row.h()),
+                    Align.left);
+            hover(x, row.y(), 16 + Theme.ICON_GAP + ui.textWidth(body, label), row.h(), label, t("tip.node." + type));
         }
-        text(small, Palette.TEXT_DIM, t("map.help"), PARCHMENT_X, 28);
-        drawPrimaryOptionText(choices.size());
     }
 
     private static String nodeSprite(NodeType type) {

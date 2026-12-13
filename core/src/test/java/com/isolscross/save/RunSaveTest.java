@@ -1,7 +1,11 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.save;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -9,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.isolscross.combat.EnemyTier;
 import com.isolscross.combat.PotionType;
+import com.isolscross.error.SaveCorruptedException;
 import com.isolscross.items.EquipSlot;
 import com.isolscross.items.ItemId;
 import com.isolscross.items.SkillId;
@@ -133,7 +138,7 @@ class RunSaveTest {
     }
 
     @Test
-    void resumingInsideAShopReproducesTheStock() {
+    void resumingInsideAShopReproducesTheStock() throws Exception {
         var r = played(21);
         walkUntilChoice(r, NodeType.SHOP);
         var store = new MemoryStore();
@@ -144,7 +149,7 @@ class RunSaveTest {
         assertNotEquals(goldAtEntry, r.gold());
         RunSave.save(r, store);
 
-        var resumed = RunSave.load(store, rules);
+        var resumed = RunSave.load(store, rules, 1);
         assertTrue(resumed.inNode());
         assertEquals(r.current(), resumed.current());
         assertEquals(goldAtEntry, resumed.gold());
@@ -208,13 +213,22 @@ class RunSaveTest {
     }
 
     @Test
-    void storeSlotCanBeEmptiedAndBadSavesAreRejected() {
+    void damagedSaveThrowsSaveCorruptedExceptionWithSlot() {
         var store = new MemoryStore();
-        assertNull(RunSave.load(store, rules));
+        store.save("{\"version\":1}");
+        var e = assertThrows(SaveCorruptedException.class, () -> RunSave.load(store, rules, 2));
+        assertEquals(2, e.getSlot());
+        assertInstanceOf(IllegalArgumentException.class, e.getCause());
+    }
+
+    @Test
+    void storeSlotCanBeEmptiedAndBadSavesAreRejected() throws Exception {
+        var store = new MemoryStore();
+        assertNull(RunSave.load(store, rules, 1));
         RunSave.save(played(1), store);
-        assertEquals(played(1).hp(), RunSave.load(store, rules).hp());
+        assertEquals(played(1).hp(), RunSave.load(store, rules, 1).hp());
         store.delete();
-        assertNull(RunSave.load(store, rules));
+        assertNull(RunSave.load(store, rules, 1));
         assertThrows(IllegalArgumentException.class, () -> RunSave.fromJson("{\"version\":99}", rules));
         assertThrows(IllegalArgumentException.class, () -> RunSave.fromJson("{\"version\":1}", rules));
     }

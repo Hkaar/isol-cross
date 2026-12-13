@@ -1,10 +1,16 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.tools.assetgen;
 
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Random;
 
-/** Dark 320x180 pixel-art scenes, upscaled 4x to the 1280x720 screen. Text and panels are drawn over them. */
+/**
+ * Dark 320x180 pixel-art scenes, dithered onto {@link HolyPalette}, upscaled 4x to the 1280x720 screen.
+ * Text and panels are drawn over them.
+ */
 final class Backgrounds {
     private Backgrounds() {}
 
@@ -14,7 +20,6 @@ final class Backgrounds {
     private static final int W = 320;
     private static final int H = 180;
     private static final int SCALE = 4;
-    private static final int[][] BAYER = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     private static final int GRADIENT_STEPS = 12;
 
     private static final int TOP = 0x1a1622;
@@ -96,7 +101,7 @@ final class Backgrounds {
             for (int x = 0; x < W; x++) {
                 double level = (double) y / (H - 1) * GRADIENT_STEPS;
                 int step = (int) level;
-                if (level - step > (BAYER[y & 3][x & 3] + 0.5) / 16) step++;
+                if (level - step > (HolyPalette.BAYER[y & 3][x & 3] + 0.5) / 16) step++;
                 c.set(x, y, lerp(TOP, BOTTOM, (double) step / GRADIENT_STEPS));
             }
         }
@@ -157,12 +162,6 @@ final class Backgrounds {
             case "skillchoice" -> skillChoice(c);
             case "runend" -> {
                 c.desaturate(0.5);
-                // Isol's Cross: two words of 12px cells (1px gaps) sharing one lighter cell.
-                int cx = W / 2 - 6 - 26;
-                int cy = 84;
-                for (int k = -3; k <= 3; k++) c.rect(cx, cy + 13 * k, 12, 12, 0x2b2438);
-                for (int k = -1; k <= 5; k++) c.rect(cx + 13 * k, cy, 12, 12, 0x2b2438);
-                c.rect(cx, cy, 12, 12, 0x4a3f5c);
                 vignette = 0.45;
             }
             default -> throw new IllegalArgumentException("Unknown screen: " + screen);
@@ -344,7 +343,8 @@ final class Backgrounds {
         for (int y = 0; y < H; y++) {
             for (int x = 0; x < W; x++) {
                 int i = (y * W + x) * 3;
-                int rgb = clamp(c.px[i]) << 16 | clamp(c.px[i + 1]) << 8 | clamp(c.px[i + 2]);
+                int rgb = HolyPalette.dither(
+                        clamp(c.px[i]) << 16 | clamp(c.px[i + 1]) << 8 | clamp(c.px[i + 2]), x, y);
                 for (int dy = 0; dy < SCALE; dy++) for (int dx = 0; dx < SCALE; dx++) {
                     img.setRGB(x * SCALE + dx, y * SCALE + dy, rgb);
                 }

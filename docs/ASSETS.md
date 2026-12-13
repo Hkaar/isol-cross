@@ -1,16 +1,20 @@
 # Isol's Cross — Asset List
 
-Every slot is wired in code: dropping a file at the given path is enough. All shipped art and audio is original.
+Every slot is wired in code: dropping a file at the given path is enough. Sound and most art is original; the UI frames and combat effects come from third-party packs (see `docs/ASSET_LICENSES.md`).
 
 ## Generated assets
 
 `./gradlew tools:generateAssets` (source: `tools/src/main/java/com/isolscross/tools/assetgen/`) writes, deterministically, and the output is committed:
 
-- `assets/art/ui_*.png` — the 8 nine-patch frames (`UiFrames`)
+- `assets/art/ui_grid_frame.png`, `ui_slot.png` — the 2 generated nine-patch frames (`UiFrames`)
 - `assets/art/bg_*.png` — the 9 screen backgrounds (`Backgrounds`)
 - `assets/audio/sfx/*.wav` — 16 sound effects, `assets/audio/music/*.wav` — 5 looping tracks (`Synth`)
 
 Re-running must leave `git status` unchanged. Any of these can be replaced by hand-made art or sound of the same name; `.ogg` is preferred over `.wav` when both exist.
+
+## Imported assets
+
+`./gradlew tools:importPacks` converts the git-ignored raw packs in `incoming/` (UI pack, VFX pack) into committed PNGs: `ui_panel`, `ui_button*`, `ui_banner`, `ui_bar_frame`, `ui_frame_{empty,weapon,armor,accessory}`, `ui_arrow_down` and the nine `vfx_*` sheets (frame layout in `Vfx.java`). UI art, generated frames and backgrounds, and every `.sprite` palette except the `type_*`/`pattern_*` tint masks are snapped to `HolyPalette` (the VFX pack's cream/peach/rose plus plum darks and muted gameplay accents); `Palette.java` uses the same tones.
 
 ## Sound
 
@@ -60,7 +64,7 @@ Sprites are hand-authored `assets/art/<name>.sprite` files (at most 16 colors ea
 
 PNG in `assets/art/`; without one the game keeps its flat drawing (`ui/UiSkin.java`).
 
-- **Nine-patch frames (8):** ui_panel (menus, tooltips, prompts), ui_button, ui_button_disabled, ui_button_active (highlighted clue), ui_bar_frame (drawn over the enemy HP bar, so its center is transparent), ui_grid_frame (under the crossword; its center is the opaque black-cell color `292430`), ui_banner (title ribbon), ui_slot (top-bar slots). Insets in image pixels in `assets/data/ui.json`.
+- **Nine-patch frames (8):** all but ui_grid_frame and ui_slot are imported from the UI pack by `tools:importPacks`. ui_panel (menus, tooltips, prompts), ui_button, ui_button_disabled, ui_button_active (highlighted clue), ui_bar_frame (drawn over the enemy HP bar, so its center is transparent), ui_grid_frame (under the crossword; its center is the opaque black-cell color `292430`), ui_banner (title ribbon), ui_slot (top-bar slots). Insets in image pixels in `assets/data/ui.json`, as one int or `[left, right, top, bottom]`.
 - **Backgrounds (9):** `bg_<screen>.png`, stretched to 1280×720: mainmenu, map, combat, campfire, chest, shop, inventory, skillchoice, runend. The name is the screen class minus `Screen`, lowercased.
 
 ## Already present

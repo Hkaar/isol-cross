@@ -1,13 +1,17 @@
-package com.isolscross.ui;
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
+package com.isolscross.ui.kit;
 
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.isolscross.ui.Palette;
 
-final class Hud {
+public final class Hud {
     private Hud() {}
 
     /** A framed bar: dark edge, back, fill with a highlight stripe on top and a shade stripe underneath. */
-    static void bar(ShapeRenderer s, float x, float y, float w, float h, float fill, Color color) {
+    public static void bar(ShapeRenderer s, float x, float y, float w, float h, float fill, Color color) {
         s.setColor(Palette.EDGE_DARK);
         s.rect(x - 2, y - 2, w + 4, h + 4);
         s.setColor(Palette.BAR_BACK);
@@ -25,7 +29,7 @@ final class Hud {
         s.rect(x, y, w, 2);
     }
 
-    static void outline(ShapeRenderer s, float x, float y, float w, float h, float width, Color color) {
+    public static void outline(ShapeRenderer s, float x, float y, float w, float h, float width, Color color) {
         s.setColor(color);
         s.rect(x, y, w, width);
         s.rect(x, y + h - width, w, width);

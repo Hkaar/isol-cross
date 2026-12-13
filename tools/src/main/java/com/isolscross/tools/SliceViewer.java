@@ -1,5 +1,9 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.tools;
 
+import com.isolscross.Credits;
 import com.isolscross.puzzle.ClueEntry;
 import com.isolscross.puzzle.ContentStore;
 import com.isolscross.puzzle.Encounter;
@@ -48,6 +52,7 @@ public final class SliceViewer {
     }
 
     public static void main(String[] args) {
+        System.out.println(Credits.CONSOLE_LINE);
         var db = args.length > 0 ? Path.of(args[0]) : Path.of("assets/data/content.db");
         SwingUtilities.invokeLater(() -> new SliceViewer(db).show());
     }

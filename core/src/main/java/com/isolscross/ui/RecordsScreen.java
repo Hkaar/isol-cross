@@ -1,20 +1,21 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.ui;
 
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.utils.Align;
 import com.isolscross.IsolsCross;
 import com.isolscross.run.DifficultyLevel;
+import com.isolscross.ui.kit.Box;
+import com.isolscross.ui.kit.Panel;
+import com.isolscross.ui.kit.Theme;
 
 /** Best depth and score for each difficulty level (spec §4.4). */
 public final class RecordsScreen extends BaseScreen {
-    private static final float PANEL_W = 740;
-    private static final float PANEL_X = (W - PANEL_W) / 2;
-    private static final float PANEL_TOP = 544;
-    private static final float ROW_PITCH = 48;
-    private static final float COL_PAD = 32;
-    private static final float COL_PATH_W = 240;
-    private static final float COL_DEPTH_W = 220;
-    private static final float COL_SCORE_W = 216;
+    private static final float PANEL_W = 680;
+    private static final float ROW_PITCH = 44;
+    private static final float COL_PATH_W = 260;
 
     @Override
     protected String backgroundName() {
@@ -42,39 +43,44 @@ public final class RecordsScreen extends BaseScreen {
         return t("menu.bestRecords");
     }
 
+    private Panel panel() {
+        float contentH = ui.cap(game.fonts.body) + Theme.SPACE_S + 2 + Theme.SPACE_M
+                + DifficultyLevel.values().length * ROW_PITCH;
+        return new Panel(Box.fromTop((W - PANEL_W) / 2, Theme.CONTENT_TOP, PANEL_W, Panel.outerH(ui, contentH, false)));
+    }
+
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        float contentH = 44 + DifficultyLevel.values().length * ROW_PITCH + 8;
-        panelForContent(s, PANEL_X, PANEL_TOP, PANEL_W, contentH);
+        var panel = panel();
+        panel.shapes(ui);
+        var c = panel.content(ui);
         s.setColor(Palette.FRAME);
-        s.rect(PANEL_X + COL_PAD, PANEL_TOP - 52, PANEL_W - 2 * COL_PAD, 2);
-        layoutPrimaryOption(0);
-        drawPrimaryOptionShape(s, 0);
+        s.rect(c.x(), c.top() - ui.cap(game.fonts.body) - Theme.SPACE_S - 2, c.w(), 2);
     }
 
     @Override
     protected void drawText() {
         var body = game.fonts.body;
-        float xPath = PANEL_X + COL_PAD;
-        float xDepth = xPath + COL_PATH_W;
-        float xScore = xDepth + COL_DEPTH_W;
-        float headerY = PANEL_TOP - 24;
-        body.setColor(Palette.ACTIVE);
-        body.draw(game.batch, t("records.col.path"), xPath, headerY, COL_PATH_W, Align.left, false);
-        body.draw(game.batch, t("records.col.depth"), xDepth, headerY, COL_DEPTH_W, Align.right, false);
-        body.draw(game.batch, t("records.col.score"), xScore, headerY, COL_SCORE_W, Align.right, false);
-
-        float rowY = PANEL_TOP - 76;
+        var c = panel().content(ui);
+        float numW = (c.w() - COL_PATH_W) / 2;
+        var path = c.takeLeft(COL_PATH_W);
+        var depth = new Box(c.x() + COL_PATH_W, c.y(), numW, c.h());
+        var score = new Box(depth.right(), c.y(), c.right() - depth.right(), c.h());
+        float cap = ui.cap(body);
+        float headTop = c.top() - cap;
+        ui.label(body, Palette.ACTIVE, t("records.col.path"), new Box(path.x(), headTop, path.w(), cap), Align.left);
+        ui.label(body, Palette.ACTIVE, t("records.col.depth"), new Box(depth.x(), headTop, depth.w(), cap), Align.right);
+        ui.label(body, Palette.ACTIVE, t("records.col.score"), new Box(score.x(), headTop, score.w(), cap), Align.right);
+        float rowTop = headTop - Theme.SPACE_S - 2 - Theme.SPACE_M;
         for (var level : DifficultyLevel.values()) {
             var records = game.records(level);
-            body.setColor(Palette.TEXT);
-            body.draw(game.batch, t("difficulty." + level), xPath, rowY, COL_PATH_W, Align.left, false);
-            body.setColor(records.bestDepth() > 0 ? Palette.TEXT : Palette.TEXT_DIM);
-            body.draw(game.batch, Integer.toString(records.bestDepth()), xDepth, rowY, COL_DEPTH_W, Align.right, false);
-            body.setColor(records.bestScore() > 0 ? Palette.ACTIVE : Palette.TEXT_DIM);
-            body.draw(game.batch, Integer.toString(records.bestScore()), xScore, rowY, COL_SCORE_W, Align.right, false);
-            rowY -= ROW_PITCH;
+            float y = rowTop - ROW_PITCH;
+            ui.label(body, Palette.TEXT, t("difficulty." + level), new Box(path.x(), y, path.w(), ROW_PITCH), Align.left);
+            ui.label(body, records.bestDepth() > 0 ? Palette.TEXT : Palette.TEXT_DIM, Integer.toString(records.bestDepth()),
+                    new Box(depth.x(), y, depth.w(), ROW_PITCH), Align.right);
+            ui.label(body, records.bestScore() > 0 ? Palette.ACTIVE : Palette.TEXT_DIM, Integer.toString(records.bestScore()),
+                    new Box(score.x(), y, score.w(), ROW_PITCH), Align.right);
+            rowTop = y;
         }
-        drawPrimaryOptionText(0);
     }
 }

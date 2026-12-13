@@ -1,3 +1,6 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.ui;
 
 import com.badlogic.gdx.graphics.Color;
@@ -6,18 +9,17 @@ import com.badlogic.gdx.utils.Align;
 import com.isolscross.IsolsCross;
 import com.isolscross.run.ShopOffer;
 import com.isolscross.ui.art.SpriteNames;
+import com.isolscross.ui.kit.Box;
+import com.isolscross.ui.kit.Card;
+import com.isolscross.ui.kit.Theme;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Pilgrim Merchant (Shop): potions, equipment, relics, and a skill (spec §4.1, §9), shown as compact cards. */
 public final class ShopScreen extends BaseScreen {
     private static final int COLS = 3;
-    private static final float CARD_W = 368;
-    private static final float CARD_H = 128;
-    private static final float CARD_GAP_X = 20;
-    private static final float ROW1_Y = 388;
-    private static final float ROW2_Y = 228;
-    private static final float CARD_PAD = 12;
+    private static final float CARD_W = (1232 - 2 * Theme.GUTTER) / COLS;
+    private static final float MAX_CARD_H = 224;
 
     private final List<ShopOffer> stock;
     private final boolean[] sold;
@@ -96,73 +98,72 @@ public final class ShopScreen extends BaseScreen {
         rebuild();
     }
 
-    @Override
-    protected void drawShapes(ShapeRenderer s) {
+    private Card card(int i, int bodyLines) {
+        var offer = stock.get(i);
+        var run = game.run();
+        var opt = options().get(i);
+        boolean sold = this.sold[i];
+        boolean canAfford = run.gold() >= offer.price();
+        boolean pouchFull = !sold && offer instanceof ShopOffer.Potion
+                && run.potions().size() >= run.rules().potionCarryLimit();
+        boolean enabled = opt.enabled();
+        boolean active = enabled && (i == selectedOption() || opt.bounds().contains(pointer()));
+        var priceColor = !canAfford ? Palette.WRONG : active ? Palette.ACTIVE : Palette.TEXT;
+        var nameColor = !enabled ? Palette.TEXT_DIM : active ? Palette.ACTIVE : Palette.TEXT;
+        String status = sold ? null : !canAfford ? t("shop.cantAfford") : pouchFull ? t("shop.pouchFull") : null;
+        var card = new Card()
+                .frame(!enabled ? Card.Frame.BUTTON_DISABLED : active ? Card.Frame.BUTTON_ACTIVE : Card.Frame.BUTTON)
+                .icon(sprite(offer), 3).iconTint(enabled ? Color.WHITE : Color.GRAY)
+                .title(name(offer), game.fonts.body, nameColor, 1)
+                .body(description(offer), Palette.TEXT_DIM, bodyLines);
+        if (sold) card.footer(t("shop.sold"), Palette.TEXT_DIM, null, null, null);
+        else card.footer(t("shop.price", offer.price()), priceColor, SpriteNames.ICON_GOLD, status, Palette.TEXT_DIM);
+        return card;
+    }
+
+    /** Lays out the cards (equal height, rows centred) and fills the option bounds. */
+    private Card[] layoutCards() {
         int n = stock.size();
-        var opts = options();
+        int lines = 0;
+        float h = 0;
+        for (int i = 0; i < n; i++) h = Math.max(h, card(i, 0).measure(ui, CARD_W));
+        if (h > MAX_CARD_H) {
+            for (lines = 8; lines > 1; lines--) {
+                h = 0;
+                for (int i = 0; i < n; i++) h = Math.max(h, card(i, lines).measure(ui, CARD_W));
+                if (h <= MAX_CARD_H) break;
+            }
+            h = Math.min(h, MAX_CARD_H);
+        }
+        var cards = new Card[n];
+        float row1Top = Theme.CONTENT_TOP - ui.cap(game.fonts.body) - Theme.SPACE_XL;
         for (int i = 0; i < n; i++) {
             int row = i / COLS;
             int col = i % COLS;
             int rowCount = Math.min(COLS, n - row * COLS);
-            float startX = (W - (rowCount * CARD_W + (rowCount - 1) * CARD_GAP_X)) / 2;
-            float x = startX + col * (CARD_W + CARD_GAP_X);
-            float y = row == 0 ? ROW1_Y : ROW2_Y;
-            var b = opts.get(i).bounds().set(x, y, CARD_W, CARD_H);
-            boolean enabled = opts.get(i).enabled();
-            var look = !enabled ? Chrome.Look.DISABLED
-                    : (i == selectedOption() || b.contains(pointer())) ? Chrome.Look.HOVER : Chrome.Look.NORMAL;
-            chrome.button(s, b, look);
+            float startX = (W - (rowCount * CARD_W + (rowCount - 1) * Theme.GUTTER)) / 2;
+            float top = row1Top - row * (h + Theme.GUTTER);
+            var box = Box.fromTop(startX + col * (CARD_W + Theme.GUTTER), top, CARD_W, h);
+            box.into(options().get(i).bounds());
+            cards[i] = card(i, lines).box(box);
         }
-        layoutPrimaryOption(n);
-        drawPrimaryOptionShape(s, n);
-        messageBox(s, message, 156);
+        return cards;
+    }
+
+    @Override
+    protected void drawShapes(ShapeRenderer s) {
+        for (var card : layoutCards()) card.shapes(ui);
     }
 
     @Override
     protected void drawText() {
-        textCentered(game.fonts.body, Palette.TEXT_DIM, t("shop.prompt"), 588);
-        var opts = options();
-        var run = game.run();
-        boolean pouchMaxed = run.potions().size() >= run.rules().potionCarryLimit();
-        for (int i = 0; i < stock.size(); i++) {
-            var offer = stock.get(i);
-            var b = opts.get(i).bounds();
-            boolean isSold = sold[i];
-            boolean canAfford = run.gold() >= offer.price();
-            boolean pouchFull = !isSold && offer instanceof ShopOffer.Potion && pouchMaxed;
-            boolean enabled = opts.get(i).enabled();
-            boolean active = enabled && (i == selectedOption() || b.contains(pointer()));
-
-            // Left column: item sprite + gold price directly beneath it
-            game.batch.setColor(enabled ? Color.WHITE : Color.GRAY);
-            game.sprites.draw(game.batch, sprite(offer), b.x + 24, b.y + b.height - 62, 3);
-            game.batch.setColor(Color.WHITE);
-            if (isSold) {
-                textFit(game.fonts.small, Palette.TEXT_DIM, t("shop.sold"), b.x + 10, b.y + 32, 76, Align.center);
-            } else {
-                String priceStr = t("shop.price", offer.price());
-                float priceW = 20 + textWidth(game.fonts.body, priceStr);
-                float priceX = Math.max(b.x + 8, b.x + 48 - priceW / 2);
-                game.batch.setColor(canAfford ? Color.WHITE : Color.GRAY);
-                game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, priceX, b.y + 22, 1);
-                game.batch.setColor(Color.WHITE);
-                var priceColor = !canAfford ? Palette.WRONG : active ? Palette.ACTIVE : Palette.TEXT;
-                text(game.fonts.body, priceColor, priceStr, priceX + 20, b.y + 38);
-            }
-
-            // Right column: name, short description, and non-color state label when blocked
-            float tx = b.x + 96;
-            float tw = b.width - 96 - CARD_PAD;
-            var nameColor = !enabled ? Palette.TEXT_DIM : active ? Palette.ACTIVE : Palette.TEXT;
-            textFit(game.fonts.body, nameColor, name(offer), tx, b.y + b.height - 14, tw, Align.left);
-            textWrapped(game.fonts.small, Palette.TEXT_DIM, description(offer), tx, b.y + b.height - 40, tw);
-            if (!isSold && !canAfford) {
-                text(game.fonts.small, Palette.TEXT_DIM, t("shop.cantAfford"), tx, b.y + 22);
-            } else if (pouchFull) {
-                text(game.fonts.small, Palette.TEXT_DIM, t("shop.pouchFull"), tx, b.y + 22);
-            }
+        var body = game.fonts.body;
+        if (message.isEmpty()) {
+            ui.textFit(body, Palette.TEXT_DIM, t("shop.prompt"), Theme.MARGIN, Theme.CONTENT_TOP, W - 2 * Theme.MARGIN,
+                    Align.center);
+        } else {
+            ui.textFit(body, Palette.ACTIVE, message, Theme.MARGIN, Theme.CONTENT_TOP, W - 2 * Theme.MARGIN, Align.center);
         }
-        drawPrimaryOptionText(stock.size());
-        messageText(message, 156);
+        for (var card : layoutCards()) card.text(ui);
     }
 }

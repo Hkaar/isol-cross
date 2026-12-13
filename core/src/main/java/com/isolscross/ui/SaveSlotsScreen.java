@@ -1,22 +1,23 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.ui;
 
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
-import com.badlogic.gdx.utils.Align;
 import com.isolscross.IsolsCross;
 import com.isolscross.save.SaveSlots;
 import com.isolscross.save.SaveSlots.Info;
 import com.isolscross.ui.art.SpriteNames;
+import com.isolscross.ui.kit.Box;
+import com.isolscross.ui.kit.Button;
+import com.isolscross.ui.kit.Card;
+import com.isolscross.ui.kit.Theme;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Saved descents: continue a slot, start a new run in an empty one, or delete one (spec §4.6). */
 public final class SaveSlotsScreen extends BaseScreen {
-    private static final float CARD_X = 300;
-    private static final float CARD_W = 680;
-    private static final float CARD_H = 84;
-    private static final float CARD_PITCH = 104;
-    private static final float CARDS_TOP = 540;
-    private static final float DELETE_X = 1004;
+    private static final float CARD_W = 660;
     private static final float DELETE_W = 160;
 
     private final Info[] slots = new Info[SaveSlots.COUNT + 1];
@@ -77,73 +78,72 @@ public final class SaveSlotsScreen extends BaseScreen {
         return t("slots.title");
     }
 
-    @Override
-    protected void drawShapes(ShapeRenderer s) {
-        var opts = options();
-        int selected = selectedOption();
-        for (int slot = 1; slot <= SaveSlots.COUNT; slot++) {
-            int idx = slot - 1;
-            float cardY = CARDS_TOP - slot * CARD_H - (slot - 1) * (CARD_PITCH - CARD_H);
-            opts.get(idx).bounds().set(CARD_X, cardY, CARD_W, CARD_H);
-            boolean isSelected = idx == selected;
-            chrome.panel(s, CARD_X, cardY, CARD_W, CARD_H, isSelected ? Palette.ACTIVE : Palette.FRAME);
-            if (isSelected) {
-                chrome.soulCursor(s, CARD_X - 20, cardY + CARD_H / 2, Palette.ACTIVE);
+    private static final float X0 = (W - (CARD_W + Theme.GUTTER + DELETE_W)) / 2;
+
+    private Card card(int slot) {
+        boolean selected = slot - 1 == selectedOption();
+        var info = slots[slot];
+        var card = new Card().frame(selected ? Card.Frame.BUTTON_ACTIVE : Card.Frame.BUTTON)
+                .title(t("slots.slot", slot), selected ? Palette.ACTIVE : Palette.TEXT);
+        switch (info.status()) {
+            case EMPTY -> card.body(t("slots.emptyState"), Palette.TEXT_DIM, 0);
+            case UNREADABLE -> card.body(t("slots.unreadableState"), Palette.WRONG, 0);
+            case RUN -> {
+                var r = info.run();
+                card.body(t("slots.runMeta", t("difficulty." + r.difficulty()), r.floor(), r.nodesCleared()),
+                        Palette.TEXT, 0)
+                        .footer(t("slots.hp", r.hp(), r.maxHp()), Palette.TEXT, SpriteNames.ICON_HP,
+                                t("slots.gold", r.gold()), Palette.ACTIVE);
             }
+        }
+        return card;
+    }
+
+    /** Places the slot cards, their delete buttons and the cursor; returns the cards in slot order. */
+    private Card[] layoutSlots() {
+        var cards = new Card[SaveSlots.COUNT + 1];
+        var opts = options();
+        float top = Theme.CONTENT_TOP;
+        for (int slot = 1; slot <= SaveSlots.COUNT; slot++) {
+            cards[slot] = card(slot);
+            float h = cards[slot].measure(ui, CARD_W);
+            var box = Box.fromTop(X0, top, CARD_W, h);
+            cards[slot].box(box);
+            box.into(opts.get(slot - 1).bounds());
+            top -= h + Theme.GUTTER;
         }
         for (int i = 0; i < deleteSlots.size(); i++) {
-            int slot = deleteSlots.get(i);
-            int optIdx = SaveSlots.COUNT + i;
-            float cardY = CARDS_TOP - slot * CARD_H - (slot - 1) * (CARD_PITCH - CARD_H);
-            var b = opts.get(optIdx).bounds();
-            b.set(DELETE_X, cardY + (CARD_H - OPTION_PITCH) / 2, DELETE_W, OPTION_PITCH);
-            if (optIdx == selected) {
-                chrome.soulCursor(s, b.x + 12, b.y + b.height / 2, Palette.ACTIVE);
-            }
+            var box = cards[deleteSlots.get(i)].box();
+            new Box(X0 + CARD_W + Theme.GUTTER, box.cy() - Theme.BUTTON_H / 2, DELETE_W, Theme.BUTTON_H)
+                    .into(opts.get(SaveSlots.COUNT + i).bounds());
         }
-        int backIdx = opts.size() - 1;
-        layoutPrimaryOption(backIdx);
-        drawPrimaryOptionShape(s, backIdx);
+        return cards;
+    }
+
+    @Override
+    protected void drawShapes(ShapeRenderer s) {
+        var cards = layoutSlots();
+        var opts = options();
+        for (int slot = 1; slot <= SaveSlots.COUNT; slot++) {
+            cards[slot].shapes(ui);
+            if (slot - 1 == selectedOption()) ui.queueCursor(X0 - 20, cards[slot].box().cy());
+        }
+        for (int i = 0; i < deleteSlots.size(); i++) {
+            int idx = SaveSlots.COUNT + i;
+            new Button(opts.get(idx), idx == selectedOption()).shapes(ui);
+        }
     }
 
     @Override
     protected void drawText() {
-        var body = game.fonts.body;
+        var cards = layoutSlots();
         var opts = options();
-        int selected = selectedOption();
-        for (int slot = 1; slot <= SaveSlots.COUNT; slot++) {
-            int idx = slot - 1;
-            var b = opts.get(idx).bounds();
-            boolean isSelected = idx == selected;
-            var info = slots[slot];
-            text(body, isSelected ? Palette.ACTIVE : Palette.TEXT, t("slots.slot", slot), b.x + 24, b.y + b.height - 16);
-            switch (info.status()) {
-                case EMPTY -> textFit(body, Palette.TEXT_DIM, t("slots.emptyState"), b.x + 24, b.y + 34,
-                        b.width - 48, Align.left);
-                case UNREADABLE -> textFit(body, Palette.WRONG, t("slots.unreadableState"), b.x + 24, b.y + 34,
-                        b.width - 48, Align.left);
-                case RUN -> {
-                    var r = info.run();
-                    String summary = t("slots.runMeta", t("difficulty." + r.difficulty()), r.floor(), r.nodesCleared());
-                    textFit(body, Palette.TEXT, summary, b.x + 160, b.y + b.height - 16, b.width - 184, Align.left);
-                    game.sprites.draw(game.batch, SpriteNames.ICON_HP, b.x + 160, b.y + 18, 1);
-                    text(body, Palette.TEXT, t("slots.hp", r.hp(), r.maxHp()), b.x + 184, b.y + 34);
-                    game.sprites.draw(game.batch, SpriteNames.ICON_GOLD, b.x + 344, b.y + 18, 1);
-                    text(body, Palette.ACTIVE, t("slots.gold", r.gold()), b.x + 368, b.y + 34);
-                }
-            }
-        }
-        float cap = game.fonts.cap(body);
+        for (int slot = 1; slot <= SaveSlots.COUNT; slot++) cards[slot].text(ui);
         for (int i = 0; i < deleteSlots.size(); i++) {
-            int optIdx = SaveSlots.COUNT + i;
-            var o = opts.get(optIdx);
-            var b = o.bounds();
-            boolean isSelected = optIdx == selected;
-            var color = pendingDelete == deleteSlots.get(i) ? Palette.WRONG
-                    : isSelected ? Palette.ACTIVE : Palette.TEXT_DIM;
-            textFit(body, color, o.label(), b.x + 28, b.y + (b.height + cap) / 2, b.width - 32, Align.left);
+            int idx = SaveSlots.COUNT + i;
+            var button = new Button(opts.get(idx), idx == selectedOption());
+            if (pendingDelete == deleteSlots.get(i)) button.labelColor(Palette.WRONG);
+            button.text(ui);
         }
-        drawPrimaryOptionText(opts.size() - 1);
-        textCentered(game.fonts.small, Palette.TEXT_DIM, t("slots.help"), 38);
     }
 }

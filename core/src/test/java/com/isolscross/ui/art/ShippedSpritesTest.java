@@ -1,3 +1,6 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.ui.art;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -102,8 +105,8 @@ class ShippedSpritesTest {
     @Test
     void typeBadgeIsALightDiscWithTransparentCorners() throws Exception {
         SpriteData d = load(SpriteNames.TYPE_BADGE);
-        assertEquals(0xf7f2e6ff, d.pixel(8, 8));
-        assertEquals(0x2a2430ff, d.pixel(8, 0));
+        assertEquals(0xfef8d9ff, d.pixel(8, 8));
+        assertEquals(0x33202eff, d.pixel(8, 0));
         assertEquals(0, d.pixel(0, 0) & 0xff);
         assertEquals(0, d.pixel(15, 15) & 0xff);
     }

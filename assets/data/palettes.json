@@ -1,6 +1,6 @@
 {
-  "default": { "attack": "D13833FF", "recover": "339E4DFF", "mana": "386BE6FF" },
-  "protanopia": { "attack": "E69F00FF", "recover": "56B4E9FF", "mana": "CC79A7FF" },
-  "deuteranopia": { "attack": "D55E00FF", "recover": "56B4E9FF", "mana": "F0E442FF" },
-  "tritanopia": { "attack": "D55E00FF", "recover": "CC79A7FF", "mana": "009E73FF" }
+  "default": { "attack": "C84A56FF", "recover": "6A8A6AFF", "mana": "6E88D0FF" },
+  "protanopia": { "attack": "C28609FF", "recover": "4F96C4FF", "mana": "AD678FFF" },
+  "deuteranopia": { "attack": "B55209FF", "recover": "4F96C4FF", "mana": "CABD3EFF" },
+  "tritanopia": { "attack": "B55209FF", "recover": "AD678FFF", "mana": "0A8565FF" }
 }

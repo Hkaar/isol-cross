@@ -1,3 +1,6 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.ui;
 
 import com.badlogic.gdx.Gdx;
@@ -12,7 +15,8 @@ import com.badlogic.gdx.utils.Disposable;
  * glyphs stay crisp.
  */
 public final class Fonts implements Disposable {
-    public final BitmapFont small;
+    /** 8 px: crossword cell numbers and lock counters only. */
+    public final BitmapFont cellLabel;
     public final BitmapFont body;
     public final BitmapFont large;
     public final BitmapFont title;
@@ -21,7 +25,7 @@ public final class Fonts implements Disposable {
     private static final int LARGE = 24;
     private static final int TITLE = 32;
 
-    private final BitmapFont[] fromSmall;
+    private final BitmapFont[] fromCell;
     private final BitmapFont[] fromBody;
     private final BitmapFont[] fromLarge;
     private final BitmapFont[] fromTitle;
@@ -29,14 +33,14 @@ public final class Fonts implements Disposable {
     public Fonts() {
         var generator = new FreeTypeFontGenerator(Gdx.files.internal("fonts/PressStart2P-Regular.ttf"));
         try {
-            small = generate(generator, SMALL);
+            cellLabel = generate(generator, SMALL);
             body = generate(generator, BODY);
             large = generate(generator, LARGE);
             title = generate(generator, TITLE);
-            fromSmall = new BitmapFont[] {small};
-            fromBody = new BitmapFont[] {body, small};
-            fromLarge = new BitmapFont[] {large, body, small};
-            fromTitle = new BitmapFont[] {title, large, body, small};
+            fromCell = new BitmapFont[] {cellLabel};
+            fromBody = new BitmapFont[] {body};
+            fromLarge = new BitmapFont[] {large, body};
+            fromTitle = new BitmapFont[] {title, large, body};
         } finally {
             generator.dispose();
         }
@@ -57,7 +61,7 @@ public final class Fonts implements Disposable {
 
     /** Pixel size the font was generated at. */
     public float size(BitmapFont f) {
-        if (f == small) return SMALL;
+        if (f == cellLabel) return SMALL;
         if (f == body) return BODY;
         if (f == large) return LARGE;
         if (f == title) return TITLE;
@@ -71,7 +75,7 @@ public final class Fonts implements Disposable {
 
     /** {@code f} and every smaller game font, largest first. Shared array: do not modify. */
     public BitmapFont[] downFrom(BitmapFont f) {
-        if (f == small) return fromSmall;
+        if (f == cellLabel) return fromCell;
         if (f == body) return fromBody;
         if (f == large) return fromLarge;
         if (f == title) return fromTitle;
@@ -80,7 +84,7 @@ public final class Fonts implements Disposable {
 
     @Override
     public void dispose() {
-        small.dispose();
+        cellLabel.dispose();
         body.dispose();
         large.dispose();
         title.dispose();

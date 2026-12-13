@@ -1,10 +1,18 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.ui;
 
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.utils.Align;
 import com.isolscross.IsolsCross;
 import com.isolscross.combat.EnemyTier;
 import com.isolscross.run.ChestOutcome;
 import com.isolscross.ui.art.SpriteNames;
+import com.isolscross.ui.kit.Box;
+import com.isolscross.ui.kit.MessageBox;
+import com.isolscross.ui.kit.SceneHeader;
+import com.isolscross.ui.kit.Theme;
 
 /** Sealed Reliquary (Trapped Chest, spec §4.1). */
 public final class ChestScreen extends BaseScreen {
@@ -59,18 +67,30 @@ public final class ChestScreen extends BaseScreen {
         return t("hud.score", game.run().score().total());
     }
 
+    private SceneHeader header() {
+        return new SceneHeader(SpriteNames.NODE_CHEST, t("chest.prompt"));
+    }
+
+    private float listTop() {
+        return header().bottom(ui) - Theme.SPACE_XL;
+    }
+
+    private MessageBox messageBox() {
+        return new MessageBox(message, listTop() - options().size() * Theme.PICKER_ROW_H - Theme.SPACE_XL);
+    }
+
     @Override
     protected void drawShapes(ShapeRenderer s) {
-        layoutOptions(W / 2 - 320, 410, 640);
-        drawOptionShapes(s);
-        messageBox(s, message, 216);
+        menu.layout(Box.fromTop((W - 640) / 2, listTop(), 640, options().size() * Theme.PICKER_ROW_H),
+                Theme.PICKER_ROW_H, Align.center, game.fonts.body);
+        menu.shapes(ui);
+        messageBox().shapes(ui);
     }
 
     @Override
     protected void drawText() {
-        game.sprites.draw(game.batch, SpriteNames.NODE_CHEST, W / 2 - 64, 470, 8);
-        textCentered(game.fonts.body, Palette.TEXT_DIM, t("chest.prompt"), 452);
-        drawOptionText();
-        messageText(message, 216);
+        header().text(ui);
+        menu.text(ui);
+        messageBox().text(ui);
     }
 }

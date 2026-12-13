@@ -1,20 +1,22 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.ui;
 
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.utils.Align;
 import com.isolscross.IsolsCross;
 import com.isolscross.run.DifficultyLevel;
+import com.isolscross.ui.kit.Box;
+import com.isolscross.ui.kit.Card;
+import com.isolscross.ui.kit.Theme;
 import java.math.BigDecimal;
 
 /** Run start: choose one of the five difficulty levels, locked for the run (spec §4.7). */
 public final class DifficultyScreen extends BaseScreen {
-    private static final float LIST_X = 120;
-    private static final float LIST_TOP = 520;
-    private static final float LIST_W = 380;
-    private static final float PANEL_X = 520;
-    private static final float PANEL_W = 640;
-    private static final float PANEL_TOP = 520;
-    private static final float INNER_PAD = 20;
+    private static final float LIST_W = 360;
+    private static final float DETAIL_W = 640;
+    private static final float GROUP_X = (W - (LIST_W + Theme.SPACE_XL + DETAIL_W)) / 2;
 
     private int shown;
 
@@ -39,28 +41,41 @@ public final class DifficultyScreen extends BaseScreen {
         return t("difficulty.title");
     }
 
-    @Override
-    protected void drawShapes(ShapeRenderer s) {
-        layoutOptions(LIST_X, LIST_TOP, LIST_W);
-        drawOptionShapes(s);
+    private float promptH() {
+        return ui.wrappedHeight(game.fonts.body, t("difficulty.prompt"), W - 2 * Theme.MARGIN);
+    }
+
+    private Card detail() {
         if (selectedOption() >= 0) shown = selectedOption();
         var level = DifficultyLevel.values()[shown];
-        float descH = wrappedHeight(game.fonts.body, t("difficulty.desc." + level), PANEL_W - 2 * INNER_PAD);
-        panelForContent(s, PANEL_X, PANEL_TOP, PANEL_W, 80 + descH);
+        var mult = BigDecimal.valueOf(game.runRules.difficulty(level).scoreMultiplier()).stripTrailingZeros().toPlainString();
+        return new Card().frame(Card.Frame.PANEL)
+                .title(t("difficulty." + level), game.fonts.large, Palette.ACTIVE, 1)
+                .subtitle(t("difficulty.multiplier", mult), Palette.TEXT_DIM, null)
+                .body(t("difficulty.desc." + level), Palette.TEXT, 0);
+    }
+
+    private float listTop() {
+        return Theme.CONTENT_TOP - promptH() - Theme.SPACE_XXL;
+    }
+
+    @Override
+    protected void drawShapes(ShapeRenderer s) {
+        menu.layout(Box.fromTop(GROUP_X, listTop(), LIST_W, options().size() * Theme.PICKER_ROW_H),
+                Theme.PICKER_ROW_H, Align.left, game.fonts.body);
+        menu.shapes(ui);
+        var card = detail();
+        float x = GROUP_X + LIST_W + Theme.SPACE_XL;
+        card.box(Box.fromTop(x, listTop(), DETAIL_W, card.measure(ui, DETAIL_W))).shapes(ui);
     }
 
     @Override
     protected void drawText() {
-        textFit(game.fonts.body, Palette.TEXT_DIM, t("difficulty.prompt"), 64, 596, W - 128, Align.center);
-        drawOptionText();
-        if (selectedOption() >= 0) shown = selectedOption();
-        var level = DifficultyLevel.values()[shown];
-        var diff = game.runRules.difficulty(level);
-        var mult = BigDecimal.valueOf(diff.scoreMultiplier()).stripTrailingZeros().toPlainString();
-        float innerX = PANEL_X + INNER_PAD;
-        float innerW = PANEL_W - 2 * INNER_PAD;
-        text(game.fonts.large, Palette.ACTIVE, t("difficulty." + level), innerX, PANEL_TOP - 20);
-        text(game.fonts.body, Palette.TEXT_DIM, t("difficulty.multiplier", mult), innerX, PANEL_TOP - 54);
-        textWrapped(game.fonts.body, Palette.TEXT, t("difficulty.desc." + level), innerX, PANEL_TOP - 84, innerW);
+        ui.textFit(game.fonts.body, Palette.TEXT_DIM, t("difficulty.prompt"), Theme.MARGIN, Theme.CONTENT_TOP,
+                W - 2 * Theme.MARGIN, Align.center);
+        menu.text(ui);
+        var card = detail();
+        float x = GROUP_X + LIST_W + Theme.SPACE_XL;
+        card.box(Box.fromTop(x, listTop(), DETAIL_W, card.measure(ui, DETAIL_W))).text(ui);
     }
 }

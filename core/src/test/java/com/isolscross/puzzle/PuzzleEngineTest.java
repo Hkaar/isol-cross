@@ -1,3 +1,6 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.puzzle;
 
 import static com.isolscross.puzzle.ActionType.ATTACK;
@@ -5,8 +8,10 @@ import static com.isolscross.puzzle.ActionType.MANA;
 import static com.isolscross.puzzle.ActionType.RECOVER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.isolscross.error.InvalidMoveException;
 import com.isolscross.puzzle.PuzzleEngine.ActionShares;
 import com.isolscross.puzzle.PuzzleEngine.Completion;
 import com.isolscross.run.SeededRng;
@@ -132,6 +137,13 @@ class PuzzleEngineTest {
         var p = Fixtures.engine(Fixtures.spec(), SPEC_TYPES);
         typeWord(p, find(p, "CAT"), "CA");
         assertFalse(p.canSubmit());
+    }
+
+    @Test
+    void submittingAnIncompleteWordThrowsInvalidMove() {
+        var p = Fixtures.engine(Fixtures.spec(), SPEC_TYPES);
+        typeWord(p, find(p, "CAT"), "CA");
+        assertThrows(InvalidMoveException.class, p::submit);
     }
 
     @Test

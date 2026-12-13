@@ -1,5 +1,9 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.puzzle;
 
+import com.isolscross.error.InvalidMoveException;
 import com.isolscross.run.SeededRng;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -281,7 +285,7 @@ public final class PuzzleEngine {
      * spec §3.2), the rest clear, and any crossing word those locks complete auto-completes.
      */
     public Submission submit() {
-        if (!canSubmit()) throw new IllegalStateException("Active word is not ready to submit");
+        if (!canSubmit()) throw new InvalidMoveException("Active word is not ready to submit");
         var s = activeSlot();
         boolean correct = true;
         int burns = 0;

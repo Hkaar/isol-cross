@@ -1,9 +1,13 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.save;
 
 import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.JsonWriter;
 import com.isolscross.combat.PotionType;
+import com.isolscross.error.SaveCorruptedException;
 import com.isolscross.items.EquipSlot;
 import com.isolscross.items.Inscription;
 import com.isolscross.items.ItemId;
@@ -127,9 +131,14 @@ public final class RunSave {
     }
 
     /** The saved run, or null when the slot is empty. */
-    public static RunState load(SaveStore store, RunRules rules) {
+    public static RunState load(SaveStore store, RunRules rules, int slot) throws SaveCorruptedException {
         var json = store.load();
-        return json == null || json.isBlank() ? null : fromJson(json, rules);
+        if (json == null || json.isBlank()) return null;
+        try {
+            return fromJson(json, rules);
+        } catch (RuntimeException e) {
+            throw new SaveCorruptedException(slot, "Save slot " + slot + " cannot be read", e);
+        }
     }
 
     private static JsonValue map(FloorMap map) {

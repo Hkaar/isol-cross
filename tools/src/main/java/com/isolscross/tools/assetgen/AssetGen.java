@@ -1,3 +1,6 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.tools.assetgen;
 
 import com.isolscross.ui.Audio;
@@ -15,7 +18,7 @@ public final class AssetGen {
         var assets = Path.of("assets");
         var art = assets.resolve("art");
         Files.createDirectories(art);
-        for (var slot : UiFrames.SLOTS) ImageIO.write(UiFrames.render(slot), "png", art.resolve(slot + ".png").toFile());
+        for (var slot : UiFrames.SLOTS) ImageIO.write(HolyPalette.remap(UiFrames.render(slot)), "png", art.resolve(slot + ".png").toFile());
         for (var screen : Backgrounds.SCREENS) {
             ImageIO.write(Backgrounds.render(screen), "png", art.resolve("bg_" + screen + ".png").toFile());
         }

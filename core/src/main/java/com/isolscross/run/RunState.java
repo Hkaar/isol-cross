@@ -1,5 +1,9 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.run;
 
+import com.isolscross.error.InvalidMoveException;
 import com.isolscross.combat.EnemyTier;
 import com.isolscross.combat.Foe;
 import com.isolscross.combat.PotionType;
@@ -199,7 +203,7 @@ public final class RunState {
     }
 
     public void enter(MapNode node) {
-        if (inNode) throw new IllegalStateException("Complete " + current + " first");
+        if (inNode) throw new InvalidMoveException("Complete " + current + " first");
         if (!choices().contains(node)) throw new IllegalArgumentException("Not a reachable node: " + node);
         current = node;
         visited.add(node);

@@ -1,12 +1,12 @@
 {
   "nine_patch_insets": {
-    "ui_panel": 10,
-    "ui_button": 8,
-    "ui_button_disabled": 8,
-    "ui_button_active": 8,
-    "ui_bar_frame": 4,
+    "ui_panel": [14, 14, 14, 14],
+    "ui_button": [10, 10, 10, 10],
+    "ui_button_disabled": [10, 10, 10, 10],
+    "ui_button_active": [10, 10, 10, 10],
+    "ui_bar_frame": [14, 13, 7, 7],
     "ui_grid_frame": 10,
-    "ui_banner": 8,
+    "ui_banner": [16, 16, 12, 12],
     "ui_slot": 4
   }
 }

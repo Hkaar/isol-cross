@@ -1,3 +1,6 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.lwjgl3;
 
 import com.badlogic.gdx.Gdx;
@@ -10,7 +13,9 @@ import com.badlogic.gdx.utils.BufferUtils;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.isolscross.IsolsCross;
 import com.isolscross.combat.EnemyTier;
+import com.isolscross.items.ItemId;
 import com.isolscross.items.SkillId;
+import com.isolscross.run.Reward;
 import com.isolscross.run.DifficultyLevel;
 import com.isolscross.ui.CampfireScreen;
 import com.isolscross.ui.ChestScreen;
@@ -23,7 +28,11 @@ import java.util.List;
  * folder so the tour never touches the real saves or player.db.
  */
 public class UiTour {
-    private record Step(String name, Runnable setup) {}
+    private record Step(String name, Runnable setup, int settle) {
+        Step(String name, Runnable setup) {
+            this(name, setup, SETTLE_FRAMES);
+        }
+    }
 
     /** Frames each screen renders before its capture, so fades and layout settle. */
     private static final int SETTLE_FRAMES = 45;
@@ -67,13 +76,31 @@ public class UiTour {
                         finishTutorial();
                         startCombat(EnemyTier.STANDARD);
                     }),
+                    new Step("09b_combat_vfx", () -> {
+                        type("ATE");
+                        key(Keys.ENTER);
+                    }, 12),
                     new Step("10_combat_typed", () -> type("ABC")),
                     new Step("11_pause", () -> key(Keys.ESCAPE)),
+                    new Step("11b_settings", () -> key(Keys.NUM_2)),
+                    new Step("11c_controls", () -> {
+                        key(Keys.ESCAPE);
+                        key(Keys.NUM_3);
+                    }),
                     new Step("12_combat_elite", () -> startCombat(EnemyTier.ELITE)),
                     new Step("13_combat_boss", () -> startCombat(EnemyTier.BOSS)),
                     new Step("14_shop", () -> setScreen(new ShopScreen(this))),
+                    new Step("14b_shop_rich", () -> {
+                        run().applyReward(new Reward(500, List.of(), null, null));
+                        setScreen(new ShopScreen(this));
+                    }),
                     new Step("15_campfire", () -> setScreen(new CampfireScreen(this))),
                     new Step("16_chest", () -> setScreen(new ChestScreen(this))),
+                    new Step("16b_inventory_full", () -> {
+                        for (var id : ItemId.values()) if (!run().owns(id)) run().grant(id);
+                        for (var s : SkillId.values()) if (!run().skills().contains(s)) run().learn(s);
+                        showInventory();
+                    }),
                     new Step("17_run_end", () -> {
                         loseRun("bone_acolyte");
                         endRun();
@@ -98,7 +125,7 @@ public class UiTour {
         @Override
         public void render() {
             super.render();
-            if (step >= 0 && ++frames < SETTLE_FRAMES) return;
+            if (step >= 0 && ++frames < steps.get(step).settle()) return;
             if (step >= 0) capture(steps.get(step).name());
             if (++step >= steps.size()) {
                 Gdx.app.exit();

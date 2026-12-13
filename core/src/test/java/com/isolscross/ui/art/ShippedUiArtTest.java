@@ -1,3 +1,6 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.ui.art;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,9 +41,12 @@ class ShippedUiArtTest {
                 .get("nine_patch_insets");
         for (String slot : SLOTS) {
             var img = load(slot);
-            int inset = insets.getInt(slot);
-            assertTrue(img.getWidth() >= 2 * inset + 2, slot + " width " + img.getWidth());
-            assertTrue(img.getHeight() >= 2 * inset + 2, slot + " height " + img.getHeight());
+            var e = insets.get(slot);
+            int[] i = e.isArray()
+                    ? new int[] {e.getInt(0), e.getInt(1), e.getInt(2), e.getInt(3)}
+                    : new int[] {e.asInt(), e.asInt(), e.asInt(), e.asInt()};
+            assertTrue(img.getWidth() >= i[0] + i[1] + 1, slot + " width " + img.getWidth());
+            assertTrue(img.getHeight() >= i[2] + i[3] + 1, slot + " height " + img.getHeight());
         }
     }
 
@@ -51,15 +57,35 @@ class ShippedUiArtTest {
 
     @Test
     void gridFrameCentreIsTheOpaqueBlackCellColour() throws Exception {
-        assertEquals(0xff292430, center(load(UiSkin.GRID_FRAME)));
+        // Black cells aren't drawn over the frame; without it they're filled with Palette.PANEL.
+        assertEquals(com.badlogic.gdx.graphics.Color.argb8888(com.isolscross.ui.Palette.PANEL),
+                center(load(UiSkin.GRID_FRAME)));
     }
 
     @Test
-    void panelsButtonsSlotsAndBannerAreOpaqueInside() throws Exception {
-        for (String slot : List.of(
-                UiSkin.PANEL, UiSkin.BUTTON, UiSkin.BUTTON_DISABLED, UiSkin.BUTTON_ACTIVE, UiSkin.BANNER, UiSkin.SLOT)) {
+    void panelsBannerAndSlotsAreOpaqueInside() throws Exception {
+        for (String slot : List.of(UiSkin.PANEL, UiSkin.BANNER, UiSkin.SLOT)) {
             assertEquals(255, center(load(slot)) >>> 24, slot);
         }
+    }
+
+    @Test
+    void buttonsAreNearlyOpaqueInside() throws Exception {
+        for (String slot : List.of(UiSkin.BUTTON, UiSkin.BUTTON_DISABLED, UiSkin.BUTTON_ACTIVE)) {
+            assertTrue((center(load(slot)) >>> 24) >= 220, slot);
+        }
+    }
+
+    @Test
+    void topBarFramesAndArrowShipAtTheirSize() throws Exception {
+        for (String name : List.of("ui_frame_empty", "ui_frame_weapon", "ui_frame_armor", "ui_frame_accessory")) {
+            var img = load(name);
+            assertEquals(32, img.getWidth(), name);
+            assertEquals(32, img.getHeight(), name);
+        }
+        var arrow = load("ui_arrow_down");
+        assertEquals(14, arrow.getWidth());
+        assertEquals(21, arrow.getHeight());
     }
 
     @Test

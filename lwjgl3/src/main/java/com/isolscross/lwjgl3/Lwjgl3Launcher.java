@@ -1,12 +1,17 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.lwjgl3;
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
+import com.isolscross.Credits;
 import com.isolscross.IsolsCross;
 
 /** Launches the desktop (LWJGL3) application. */
 public class Lwjgl3Launcher {
     public static void main(String[] args) {
+        System.out.println(Credits.CONSOLE_LINE);
         if (StartupHelper.startNewJvmIfRequired()) return; // This handles macOS support and helps on Windows.
         // Optional first argument: the seed for the first fight (default: time-based).
         createApplication(args.length > 0 ? Long.parseLong(args[0]) : System.nanoTime());
@@ -18,7 +23,7 @@ public class Lwjgl3Launcher {
 
     private static Lwjgl3ApplicationConfiguration getDefaultConfiguration() {
         Lwjgl3ApplicationConfiguration configuration = new Lwjgl3ApplicationConfiguration();
-        configuration.setTitle("Isol's Cross");
+        configuration.setTitle("Isol's Cross - " + Credits.CONSOLE_LINE);
         //// Vsync limits the frames per second to what your hardware can display, and helps eliminate
         //// screen tearing. This setting doesn't always work on Linux, so the line after is a safeguard.
         configuration.useVsync(true);

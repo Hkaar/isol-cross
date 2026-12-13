@@ -1,3 +1,6 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross.ui.art;
 
 import com.isolscross.combat.PotionType;
@@ -32,6 +35,10 @@ public final class SpriteNames {
     /** A candle: the combat Hint button. */
     public static final String ICON_HINT = "icon_hint";
     public static final String PATTERN_PREFIX = "pattern_";
+    /** Empty top-bar slot frame, 32×32; the per-slot frames also carry the item silhouette. */
+    public static final String FRAME_EMPTY = "ui_frame_empty";
+    /** Tip "continue" arrow, 14×21. */
+    public static final String ARROW_DOWN = "ui_arrow_down";
 
     public static final List<String> ENEMIES = List.of(
             "enemy_bone_acolyte",
@@ -111,5 +118,18 @@ public final class SpriteNames {
 
     public static String potion(PotionType type) {
         return "potion_" + type.name().toLowerCase(Locale.ROOT);
+    }
+
+    /** Empty equipment slot frame with the slot's silhouette: {@code ui_frame_<slot>}. */
+    public static String frame(com.isolscross.items.EquipSlot slot) {
+        return "ui_frame_" + slot.name().toLowerCase(Locale.ROOT);
+    }
+
+    /** Sprite of the one item that fits {@code slot}, shown as a ghost in an empty slot. */
+    public static String equipSlot(com.isolscross.items.EquipSlot slot) {
+        for (var id : ItemId.values()) {
+            if (id.slot() == slot) return item(id);
+        }
+        throw new IllegalArgumentException("No item for slot " + slot);
     }
 }

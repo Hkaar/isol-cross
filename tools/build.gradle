@@ -21,6 +21,13 @@ tasks.register('generateAssets', JavaExec) {
   workingDir = rootProject.projectDir
 }
 
+tasks.register('importPacks', JavaExec) {
+  group = 'application'
+  mainClass = 'com.isolscross.tools.assetgen.PackImport'
+  classpath = sourceSets.main.runtimeClasspath
+  workingDir = rootProject.projectDir
+}
+
 dependencies {
   testImplementation platform('org.junit:junit-bom:6.0.0')
   testImplementation 'org.junit.jupiter:junit-jupiter'

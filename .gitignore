@@ -176,3 +176,6 @@ __pycache__/
 
 # Personal agent notes
 CLAUDE.local.md
+
+# Raw third-party asset packs (licences: docs/ASSET_LICENSES.md)
+/incoming/

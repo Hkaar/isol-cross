@@ -1,24 +1,27 @@
-package com.isolscross.ui;
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
+package com.isolscross.ui.kit;
 
 /** Keyboard/hover selection over a list of rows, some of which may be disabled. */
-final class MenuNav {
+public final class MenuNav {
     private int selected = -1;
 
     /** Selected row, or -1 for none. */
-    int selected() {
+    public int selected() {
         return selected;
     }
 
-    void select(int index) {
+    public void select(int index) {
         selected = index;
     }
 
-    void clear() {
+    public void clear() {
         selected = -1;
     }
 
     /** Moves by {@code step} (+1/-1), wrapping and skipping disabled rows. False and unchanged if none is enabled. */
-    boolean move(int step, boolean[] enabled) {
+    public boolean move(int step, boolean[] enabled) {
         int n = enabled.length;
         int from = selected >= 0 && selected < n ? selected : (step > 0 ? -1 : n);
         for (int k = 1; k <= n; k++) {
@@ -32,7 +35,7 @@ final class MenuNav {
     }
 
     /** Drops a selection that is out of range or on a disabled row. */
-    void sync(boolean[] enabled) {
+    public void sync(boolean[] enabled) {
         if (selected >= enabled.length || (selected >= 0 && !enabled[selected])) selected = -1;
     }
 }

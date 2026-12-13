@@ -1,13 +1,13 @@
 # Window/app icon: two words crossing at one shared gold letter (Isol's Cross).
-# Rendered to lwjgl3/src/main/resources/icon*.png and lwjgl3/icons/logo.png.
-k=0e0a12
-B=d6caa6
-b=a8997a
-V=9a78c8
-v=6e4a90
-Y=f2d36b
-y=b8862a
-T=f2d36b
+# Rendered by ./gradlew tools:importPacks to lwjgl3/src/main/resources/icon*.png and lwjgl3/icons/logo.{png,ico,icns}.
+k=1a1018
+B=d8c8bc
+b=a89a98
+V=d09180
+v=a8665e
+Y=e8c070
+y=b88a4a
+T=e8c070
 
 ....kkkkkkk.....
 .T..kBBBBbk...T.

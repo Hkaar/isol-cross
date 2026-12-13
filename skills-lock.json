@@ -1,6 +1,13 @@
 {
   "version": 2,
   "skills": {
+    "antislop": {
+      "source": "miqdadbadjuber/anti-slop",
+      "commit": "f07c57244fdb1bda0727bee49614cfc159899a09",
+      "sourceType": "github",
+      "skillPath": "skills/antislop/SKILL.md",
+      "computedHash": "461fe0d1355a364085060a42df11983ff23ac0192bab466f23ae5938f51a9454"
+    },
     "caveman": {
       "source": "juliusbrussee/caveman",
       "commit": "a192894723a8f47e7f504c7b5041967ff1f18e55",
@@ -56,6 +63,13 @@
       "sourceType": "github",
       "skillPath": "skills/libgdx-scene2d-ui/SKILL.md",
       "computedHash": "bb3f139e44e8ed018102b667c53bb3b4ab27b52d1e42772a8df61175f0300785"
+    },
+    "ponytail": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail/SKILL.md",
+      "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b"
     },
     "systematic-debugging": {
       "source": "obra/superpowers",

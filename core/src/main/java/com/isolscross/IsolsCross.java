@@ -1,3 +1,6 @@
+// I Putu Shava Jaya Wardhana | 2501020028
+// Pande Komang Surya Adnyana | 2501020005
+// Kelas: IF PAGI 01
 package com.isolscross;
 
 import com.badlogic.gdx.Game;
@@ -25,6 +28,7 @@ import com.isolscross.run.RunState;
 import com.isolscross.save.BestRecords;
 import com.isolscross.save.KeyValueStore;
 import com.isolscross.save.RecordStore;
+import com.isolscross.error.SaveCorruptedException;
 import com.isolscross.save.RunSave;
 import com.isolscross.save.SaveSlots;
 import com.isolscross.ui.Audio;
@@ -224,12 +228,14 @@ public class IsolsCross extends Game {
     private void continueRun(int slot) {
         activeSlot = slot;
         try {
-            run = RunSave.load(saveSlots.store(slot), runRules);
-        } catch (IllegalArgumentException unreadable) {
+            run = RunSave.load(saveSlots.store(slot), runRules, slot);
+        } catch (SaveCorruptedException unreadable) {
             // A save from an older version (or a damaged one) can't be resumed.
-            deleteSave(slot);
+            deleteSave(unreadable.getSlot());
             showMenu();
             return;
+        } finally {
+            Gdx.app.log("IsolsCross", "continueRun slot=" + slot + " done");
         }
         practice = false;
         runLost = false;
